@@ -1,0 +1,545 @@
+extends Node3D
+
+const CAP=[30,6,6,1,1,1]
+const RESERVE=[150,42,48,4,3,0]
+const NAMES=["CARBINE","SHOTGUN","REVOLVER","LỰU ĐẠN","KHÓI","DAO"]
+const MODES=["TỰ ĐỘNG","LOẠT 3","TỪNG VIÊN"]
+const SPAWN=Vector3(0,0.02,4.0)
+var world=preload("res://desert.gd").new()
+var gear=preload("res://equipment.gd").new()
+var rig=preload("res://guard.gd").new()
+var combat=preload("res://combat.gd").new()
+var hud=preload("res://hud.gd").new()
+var body=CharacterBody3D.new()
+var camera=Camera3D.new()
+var capsule=CapsuleShape3D.new()
+var collider=CollisionShape3D.new()
+var ground_body=CollisionShape3D.new()
+var ground_query=PhysicsShapeQueryParameters3D.new()
+var yaw=0.0
+var pitch=-0.046
+var free_yaw=0.0
+var free_pitch=0.0
+var kick=0.0
+var sway=0.0
+var chain=0
+var since_shot=1.0
+var stance=0
+var crouch=0.0
+var prone=0.0
+var crawling=false
+var posture=0.0
+var lean=0.0
+var ads=0.0
+var sprint_blend=0.0
+var stamina=100.0
+var hp=100
+var kits=3
+var slot=0
+var pending=0
+var last_gun=0
+var mode=0
+var ammo=CAP.duplicate()
+var reserve=RESERVE.duplicate()
+var task=""
+var duration=0.0
+var left=0.0
+var cooldown=0.0
+var burst=0
+var shoulder=1
+var first_person=false
+var paused=false
+var shooting=false
+var aiming=false
+var moving=false
+var running=false
+var auto_run=false
+var pressed=false
+var cooking=0.0
+var hold_throw=0.0
+var primed=false
+var held_slot=0
+var step=0.0
+var vault_start=Vector3.ZERO
+var vault_end=Vector3.ZERO
+var note=""
+var note_time=0.0
+var range_point=Vector3.ZERO
+var exhausted=false
+var steady=false
+var testing=false
+
+func _ready():
+	add_child(world)
+	add_child(body)
+	body.name="Player"
+	body.position=SPAWN
+	body.floor_snap_length=0.25
+	body.collision_layer=4
+	body.collision_mask=3
+	capsule.radius=0.275
+	capsule.height=1.84
+	collider.shape=capsule
+	collider.position.y=0.92
+	body.add_child(collider)
+	# A horizontal capsule protects the guard's head and boots while crawling.
+	var horizontal=CapsuleShape3D.new()
+	horizontal.radius=0.26
+	horizontal.height=1.83
+	ground_body.shape=horizontal
+	ground_body.rotation.x=PI/2
+	ground_body.position=Vector3(0,0.285,0.35)
+	ground_body.disabled=true
+	body.add_child(ground_body)
+	ground_query.shape=horizontal.duplicate()
+	ground_query.shape.radius-=0.008
+	ground_query.shape.height-=0.016
+	ground_query.collision_mask=3
+	add_child(camera)
+	camera.near=0.035
+	camera.far=205
+	body.add_child(rig)
+	add_child(gear)
+	gear.setup(self)
+	rig.setup(world,camera,gear)
+	add_child(combat)
+	combat.setup(self)
+	hud.g=self
+	add_child(hud)
+	update_camera(1.0)
+	testing=OS.has_feature("editor") and "--verify" in OS.get_cmdline_user_args()
+	if not testing:
+		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+	else:
+		var test=load("res://tests/check.gd").new()
+		add_child(test)
+		test.run(self)
+
+func _notification(what):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not testing:
+		pause_game(true)
+
+func pause_game(value):
+	paused=value
+	if paused:
+		primed=false
+		cooking=0
+	shooting=false
+	pressed=false
+	aiming=false
+	world.set_process(not paused)
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if paused or testing else Input.MOUSE_MODE_CAPTURED
+	hud.queue_redraw()
+
+func tell(msg):
+	note=msg
+	note_time=1.65
+
+func reset():
+	hp=100
+	stance=0
+	stamina=100
+	kits=3
+	slot=0
+	last_gun=0
+	ammo=CAP.duplicate()
+	reserve=RESERVE.duplicate()
+	auto_run=false
+	primed=false
+	cooking=0
+	cooldown=0
+	pitch=-0.046
+	yaw=0
+	free_yaw=0
+	free_pitch=0
+	kick=0
+	sway=0
+	chain=0
+	since_shot=1
+	ads=0
+	lean=0
+	crouch=0
+	prone=0
+	posture=0
+	crawling=false
+	ground_body.disabled=true
+	sprint_blend=0
+	hold_throw=0
+	first_person=false
+	shoulder=1
+	mode=0
+	body.position=SPAWN
+	body.velocity=Vector3.ZERO
+	cancel()
+	gear.reset()
+	rig.equip(0)
+	rig.refresh()
+	combat.reset()
+	pause_game(false)
+	tell("ĐÃ ĐẶT LẠI SÂN TẬP")
+
+func die():
+	cancel()
+	primed=false
+	shooting=false
+	aiming=false
+	auto_run=false
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+
+func _input(event):
+	if gear.open:
+		if event is InputEventKey and event.pressed and not event.echo:
+			match event.keycode:
+				KEY_TAB, KEY_ESCAPE, KEY_ENTER: gear.toggle()
+				KEY_1, KEY_2, KEY_3: gear.selected=event.keycode-KEY_1
+				KEY_F:
+					var item=hud.hit_area(hud.buttons,hud.cursor)
+					if hud.held==null and item in gear.nearby(): gear.pickup_one(item)
+		elif event is InputEventMouseButton or event is InputEventMouseMotion:
+			hud.inventory_input(event)
+		hud.queue_redraw()
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode==KEY_F5 or (event.keycode==KEY_ENTER and hp==0):
+			reset()
+			return
+		if hp==0: return
+		if event.keycode in [KEY_ESCAPE,KEY_F1]:
+			pause_game(not paused)
+			return
+		if paused:
+			if event.keycode==KEY_ENTER: pause_game(false)
+			if event.keycode==KEY_X: get_tree().quit()
+			return
+		match event.keycode:
+			KEY_TAB:
+				if task=="" and not primed: gear.toggle()
+				else: tell("HOÀN TẤT THAO TÁC TRƯỚC")
+			KEY_F2:
+				combat.hostile=not combat.hostile
+				for t in combat.targets: t.delay=randf_range(1.0,4.0)
+				tell("BIA BẮN TRẢ" if combat.hostile else "LUYỆN TẬP")
+			KEY_C: change_stance(0 if stance==1 else 1)
+			KEY_Z: change_stance(0 if stance==2 else 2)
+			KEY_SPACE: jump_or_vault()
+			KEY_V: first_person=not first_person
+			KEY_T: shoulder*=-1
+			KEY_EQUAL: auto_run=not auto_run
+			KEY_B:
+				if slot==0:
+					mode=(mode+1)%3
+					burst=0
+					combat.sound("click")
+			KEY_R: reload_weapon()
+			KEY_H:
+				if task=="" and not primed:
+					if hp<100 and kits>0: act("heal",2.4)
+					else: tell("ĐẦY MÁU" if hp>=100 else "HẾT TÚI CỨU THƯƠNG")
+			KEY_F:
+				var nearby=gear.nearby()
+				if not nearby.is_empty(): gear.pickup_one(nearby.front())
+				elif near_supply():
+					for i in RESERVE.size(): reserve[i]=maxi(reserve[i],RESERVE[i])
+					kits=maxi(kits,3)
+					combat.sound("heal")
+					tell("ĐÃ TIẾP TẾ")
+				else: tell("LẠI GẦN THÙNG CÓ DẤU +")
+			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6: swap(event.keycode-KEY_1)
+			KEY_G: swap(4 if slot==3 else 3)
+			KEY_X: swap(last_gun if slot==5 else 5)
+			KEY_M: melee()
+	if paused or hp<=0: return
+	if event is InputEventMouseMotion:
+		var rel=event.screen_relative*lerpf(0.0024,0.0011,ads)
+		if Input.is_key_pressed(KEY_ALT):
+			free_yaw=clampf(free_yaw-rel.x,-2.83,2.83)
+			free_pitch=clampf(free_pitch-rel.y,-0.85,0.85)
+		else:
+			yaw-=rel.x
+			pitch=clampf(pitch-rel.y,-1.06,1.04)
+	if event is InputEventMouseButton:
+		match event.button_index:
+			MOUSE_BUTTON_RIGHT:
+				if event.pressed and primed:
+					primed=false
+					cooking=0
+					shooting=false
+				else: aiming=event.pressed
+			MOUSE_BUTTON_LEFT:
+				shooting=event.pressed
+				if shooting:
+					if task in ["reload","heal"]: cancel()
+					pressed=true
+					if slot in [3,4] and task=="" and cooldown<=0:
+						if reserve[slot]>0:
+							primed=true
+							cooking=0
+						else: tell("HẾT LỰU ĐẠN")
+				elif primed:
+					throw_grenade()
+			MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN:
+				if event.pressed: swap(posmod(slot+(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1),3))
+			MOUSE_BUTTON_MIDDLE:
+				if event.pressed: melee()
+
+func near_supply():
+	return body.position.distance_to(world.supply)<2.5
+
+func cancel():
+	task=""
+	left=0
+	burst=0
+
+func act(action,time):
+	task=action
+	duration=time
+	left=time
+	burst=0
+
+func action_fraction():
+	return clampf(1.0-left/duration,0,1) if task!="" else 0.0
+
+func swap(index):
+	if primed or task in ["vault","throw"] or index==slot: return
+	pending=index
+	act("switch",0.27)
+	combat.sound("click")
+
+func reload_weapon():
+	if slot>=3 or task!="" or ammo[slot]>=gear.capacity(slot): return
+	if reserve[slot]==0:
+		tell("HẾT ĐẠN DỰ TRỮ")
+		return
+	combat.sound("click")
+	act("reload",[1.75,2.2,1.51][slot]*(0.7 if gear.has("fast",slot) else 1.0))
+
+func melee():
+	if task!="" or primed or cooldown>0: return
+	act("melee",0.4)
+	cooldown=0.55
+	combat.shoot(5)
+
+func throw_grenade():
+	primed=false
+	held_slot=slot
+	reserve[slot]-=1
+	combat.toss(slot,maxf(0.02,3.5-cooking) if slot==3 else 1.45)
+	act("throw",0.48)
+	cooking=0.0
+	cooldown=0.55
+
+func finish():
+	var end=task
+	cancel()
+	match end:
+		"heal":
+			hp=mini(hp+75,100)
+			kits-=1
+			combat.sound("heal")
+		"reload":
+			var take=mini(gear.capacity(slot)-ammo[slot],reserve[slot])
+			ammo[slot]+=take
+			reserve[slot]-=take
+			combat.sound("metal")
+		"switch":
+			slot=pending
+			if slot<3: last_gun=slot
+			rig.equip(slot)
+		"throw":
+			if reserve[held_slot]<=0: swap(last_gun)
+		"vault":
+			body.position=vault_end
+			body.velocity=Vector3.ZERO
+
+func prone_fits(angle):
+	ground_query.transform=Transform3D(Basis(Vector3.UP,angle),body.position)*ground_body.transform
+	return get_world_3d().direct_space_state.intersect_shape(ground_query,1).is_empty()
+
+func change_stance(to):
+	if task=="vault" or primed or not body.is_on_floor(): return
+	if to==2 and not prone_fits(yaw):
+		tell("KHÔNG ĐỦ CHỖ ĐỂ NẰM")
+		return
+	if to<stance:
+		var test=PhysicsShapeQueryParameters3D.new()
+		var shape=CapsuleShape3D.new()
+		shape.radius=capsule.radius-0.008
+		shape.height=[1.91,1.43][to]
+		test.shape=shape
+		test.transform=Transform3D(Basis.IDENTITY,body.position+Vector3.UP*(shape.height/2+0.015))
+		test.collision_mask=3
+		if not get_world_3d().direct_space_state.intersect_shape(test,1).is_empty():
+			tell("KHÔNG ĐỦ CHỖ")
+			return
+	if to!=0: auto_run=false
+	stance=to
+	ground_body.disabled=to!=2
+
+func jump_or_vault():
+	if not body.is_on_floor() or task=="vault" or primed: return
+	if stance>0:
+		change_stance(0)
+		return
+	if stamina<9: return
+	if task=="heal": cancel()
+	var dir=-body.basis.z
+	var start=body.position+Vector3.UP*0.61
+	var hit=combat.ray(start,start+dir*1.12,1)
+	if not hit.is_empty() and hit.collider.is_in_group("vault"):
+		var land=Vector3(hit.position.x,body.position.y,hit.position.z)+dir*1.94
+		var top=body.position+Vector3.UP*1.39
+		if combat.ray(top,land+Vector3.UP*1.39,1).is_empty() and combat.ray(land+Vector3.UP*1.39,land+Vector3.UP*0.1,3).is_empty():
+			vault_start=body.position
+			vault_end=land
+			act("vault",0.62)
+			stamina-=9
+			return
+	body.velocity.y=6.4
+	stamina-=9
+	combat.sound("step")
+
+func move_player(dt):
+	var axis=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
+	if axis.y!=0: auto_run=false
+	if auto_run: axis.y=-1
+	if stance==2 and not is_equal_approx(yaw,body.rotation.y) and not prone_fits(yaw):
+		yaw=body.rotation.y
+	body.rotation.y=yaw
+	var dir=body.basis*Vector3(axis.x,0,axis.y).normalized()
+	moving=axis.length()>0
+	var alt=Input.is_key_pressed(KEY_ALT)
+	if not alt:
+		free_yaw=lerpf(free_yaw,0,1-exp(-dt*16))
+		free_pitch=lerpf(free_pitch,0,1-exp(-dt*16))
+	var target_lean=float(int(Input.is_key_pressed(KEY_E))-int(Input.is_key_pressed(KEY_Q)))
+	if not combat.ray(body.position+Vector3.UP*eye_height(),body.position+Vector3.UP*eye_height()+body.basis.x*target_lean*0.43,1).is_empty():
+		target_lean=0
+	var aim=aiming and slot<3 and task=="" and not alt
+	if stamina<=0: exhausted=true
+	if stamina>=22: exhausted=false
+	running=(Input.is_key_pressed(KEY_SHIFT) or auto_run) and not exhausted and stance==0 and posture<0.1 and axis.y<0 and not aim and not shooting and task=="" and not primed
+	steady=aim and not moving and not exhausted and Input.is_key_pressed(KEY_SHIFT)
+	stamina=clampf(stamina+dt*(-18.0 if steady else (-13.0 if running else 9.0)),0,100)
+	var speed=7.35 if running else 4.23
+	if Input.is_key_pressed(KEY_CTRL) and not running: speed=1.68
+	if stance==1 or posture>0.15: speed=minf(speed,2.13)
+	if stance==2 or posture>1.1: speed=0.94 if axis.y<0 else 0.7
+	if aim: speed*=0.61
+	if task=="heal": speed*=0.22
+	lean=move_toward(lean,0 if running or stance==2 else target_lean,dt*6.5)
+	ads=move_toward(ads,1 if aim else 0,dt*(10.0 if gear.has("dot",slot) else 6.9))
+	sprint_blend=move_toward(sprint_blend,1 if running else 0,dt*6.3)
+	# Pass through a crouch instead of interpolating directly through the floor.
+	posture=move_toward(posture,stance,dt*(4.25 if posture>1.0 else 5.5))
+	prone=smoothstep(1.0,2.0,posture)
+	pitch=maxf(pitch,lerpf(-1.06,-0.22,prone))
+	crouch=smoothstep(0,1,posture)-prone
+	hold_throw=move_toward(hold_throw,1 if primed else 0,dt*7)
+	capsule.height=1.91-0.48*crouch-1.30*prone
+	collider.position.y=capsule.height/2
+	if task=="vault":
+		var f=action_fraction()
+		body.position=vault_start.lerp(vault_end,f)+Vector3.UP*1.32*minf(1.0,sin(PI*f)*1.78)
+		return
+	var accel=34.0 if body.is_on_floor() else 9.0
+	body.velocity.x=move_toward(body.velocity.x,dir.x*speed,accel*dt)
+	body.velocity.z=move_toward(body.velocity.z,dir.z*speed,accel*dt)
+	if not body.is_on_floor(): body.velocity.y-=19.2*dt
+	body.move_and_slide()
+	crawling=prone>0.8 and body.is_on_floor() and Vector2(body.velocity.x,body.velocity.z).length()>0.05
+	if body.is_on_floor() and moving:
+		step+=dt*speed
+		if step>(0.49 if crawling else 1.78):
+			step=0
+			combat.sound("step",-26 if crawling else -19)
+
+func eye_height():
+	return 1.68-0.433*crouch-1.238*prone
+
+func update_camera(dt):
+	var angle=clampf(pitch+kick+free_pitch,lerpf(-1.25,-0.22,prone) if absf(free_pitch)<0.01 else -1.25,1.25)
+	var b=Basis.from_euler(Vector3(angle,yaw+free_yaw+sway,-lean*0.048))
+	var anchor=body.position+Vector3.UP*eye_height()+body.basis.x*lean*0.28
+	var back=lerpf(3.57-0.48*prone,1.11,ads)
+	var shift=lerpf(0.83,0.46,ads)*shoulder
+	var dest=anchor+b.z*back+b.x*shift+Vector3.UP*lerpf(0.24+0.31*prone,0.083,ads)
+	if first_person: dest=anchor-b.z*0.1
+	var hit=combat.ray(anchor,dest,1)
+	if not hit.is_empty(): dest=hit.position+hit.normal*0.15
+	dest.y=maxf(0.18,dest.y)
+	camera.global_transform=Transform3D(b,dest)
+	var zoom=[40.0,49.0,45.0][mini(2,slot)]
+	if gear.has("dot",slot): zoom=35.0
+	if gear.has("2x",slot): zoom=rad_to_deg(2*atan(tan(deg_to_rad(32.5))/2))
+	if gear.has("4x",slot): zoom=rad_to_deg(2*atan(tan(deg_to_rad(32.5))/4))
+	if gear.has("6x",slot): zoom=rad_to_deg(2*atan(tan(deg_to_rad(32.5))/6))
+	if steady: zoom*=0.85
+	camera.fov=lerpf(camera.fov,lerpf(65.0+4*sprint_blend,zoom,ads),1-exp(-dt*24))
+	var point=combat.ray(dest,dest-b.z*140)
+	range_point=point.get("position",dest-b.z*140)
+
+func spread():
+	if steady: return 0.0
+	var s=0.007 if slot==0 else 0.009
+	if moving: s+=0.012
+	if gear.has("laser",slot): s*=lerpf(0.6,1.0,ads)
+	if not body.is_on_floor(): s+=0.043
+	return (s*(1-0.25*crouch-0.42*prone)+kick*0.18)*(1-0.93*ads)
+
+func fire():
+	if slot==5:
+		melee()
+		return
+	if slot>=3: return
+	if ammo[slot]<=0:
+		reload_weapon()
+		burst=0
+		if reserve[slot]==0:
+			cooldown=0.3
+			combat.sound("click")
+		return
+	if slot==0 and mode==1 and burst==0: burst=3
+	ammo[slot]-=1
+	combat.shoot(slot)
+	apply_recoil()
+	cooldown=[0.103,0.74,0.285][slot]
+	if burst>0:
+		burst-=1
+		if burst==0: cooldown=0.29
+
+func apply_recoil():
+	chain=mini(10,chain+1) if since_shot<0.26 else 1
+	since_shot=0.0
+	var strength=(1-0.31*ads)*(1-0.19*crouch-0.41*prone)
+	if gear.has("brake",slot): strength*=0.72
+	var rise=[0.017,0.076,0.042][slot]*strength*(1+0.046*(chain-1))
+	if gear.has("grip",slot): rise*=0.78
+	kick=minf(kick+rise,0.17)
+	var side=[0.002,-0.003,0.005,0.006,-0.004,-0.006][(chain-1)%6]
+	sway=clampf(sway+(side+randf_range(-0.001,0.001))*strength*(0.52 if gear.has("stock",slot) else 1.0),-0.035,0.035)
+
+func _physics_process(dt):
+	if paused or hp<=0: return
+	note_time-=dt
+	cooldown-=dt
+	since_shot+=dt
+	var recovery=1.38 if gear.has("stock",slot) else 1.0
+	if since_shot>0.062:
+		kick=move_toward(kick,0,dt*recovery*(0.078 if since_shot<0.16 and slot==0 else 0.31))
+		sway=move_toward(sway,0,dt*0.03*recovery)
+	if task!="":
+		left-=dt
+		if left<=0: finish()
+	if primed:
+		cooking+=dt
+		if slot==3 and cooking>=3.5: throw_grenade()
+	move_player(dt)
+	update_camera(dt)
+	rig.pose(self,dt)
+	var trigger=pressed or burst>0 or (shooting and slot==0 and mode==0)
+	if trigger and not Input.is_key_pressed(KEY_ALT) and task=="" and cooldown<=0 and not primed: fire()
+	pressed=false
+	combat.prediction(primed)
+	combat.update(dt)
+	gear.drop.update(dt)
+	hud.queue_redraw()
