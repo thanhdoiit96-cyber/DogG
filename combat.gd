@@ -246,7 +246,7 @@ func prediction(on):
 
 func toss(slot,fuse):
 	var p=launch()
-	var n=w.part(self,p[0],Vector3(0.16,0.2,0.16),"45615c" if slot==4 else "444425",7)
+	var n=g.gear.models.place(self,"ammo"+str(slot),p[0])
 	grenades.append({"node":n,"vel":p[1],"ttl":fuse,"slot":slot})
 	sound("knife")
 
@@ -290,6 +290,7 @@ func update(dt):
 	player_flash=maxf(0,player_flash-dt)
 	for item in grenades.duplicate():
 		item.ttl-=dt
+		item.node.rotate_x(dt*minf(9.0,item.vel.length()))
 		item.vel.y-=10.0*dt
 		var at=item.node.position
 		var hit=ray(at,at+item.vel*dt,1)

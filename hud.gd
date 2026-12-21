@@ -98,31 +98,8 @@ func crosshair(c):
 		if not g.moving: txt("NÍN THỞ" if g.steady else "SHIFT   NÍN THỞ",cx,cy+83,13,GOLD if g.steady else PAPER,0.5,true,true)
 
 func weapon_icon(x,y,slot):
-	draw_set_transform(Vector2(x,y))
-	if slot<2:
-		box(0,8,30,12,PAPER)
-		box(25,4,49,12,PAPER)
-		box(64,6,43,5,PAPER)
-		box(103,3,4,8,PAPER)
-		if slot==0:
-			box(36,-3,24,5,PAPER)
-			box(44,2,6,4,PAPER)
-			box(49,14,10,14,PAPER)
-		else: box(70,13,28,4,PAPER)
-		draw_line(Vector2(37,14),Vector2(32,28),PAPER,7)
-	elif slot==2:
-		box(27,4,57,7,PAPER)
-		box(34,1,18,14,PAPER)
-		draw_line(Vector2(32,9),Vector2(24,27),PAPER,10)
-	elif slot<=4:
-		draw_circle(Vector2(52,15),13,PAPER)
-		box(47,-2,16,6,PAPER)
-		box(41,11,22,4,INK)
-	else:
-		box(21,10,25,7,PAPER)
-		box(45,5,4,18,PAPER)
-		draw_colored_polygon(PackedVector2Array([Vector2(50,8),Vector2(95,8),Vector2(77,18),Vector2(50,18)]),PAPER)
-	draw_set_transform(Vector2.ZERO)
+	box(x-8,y-6,125,42,Color("b7c5c7"))
+	thumbnail(g.gear.models.HELD[slot],Rect2(x-4,y-4,117,38))
 
 func status():
 	var y=height-115
@@ -143,7 +120,7 @@ func status():
 	var x=width-332
 	panel(x,y,302,86)
 	keycap(str(g.slot+1),x+14,y+13,24,GOLD)
-	txt(g.NAMES[g.slot],x+47,y+30,17)
+	txt(g.NAMES[g.slot] if g.slot!=5 else ["CHẢO","BÚA","CUỐC","XẺNG"][g.gear.models.choices.get("melee",0)],x+47,y+30,17)
 	weapon_icon(x+22,y+46,g.slot)
 	if g.slot<3:
 		txt("%02d" % g.ammo[g.slot],x+225,y+49,43,GOLD if g.ammo[g.slot]>0 else RED,1)
@@ -193,7 +170,7 @@ func menu():
 	txt("SÂN TẬP    01",x+916,y+57,15,GOLD,1)
 	var lists=[
 		[["W A S D","Di chuyển"],["Shift / Ctrl","Chạy nhanh / đi chậm"],["C / Z","Ngồi / nằm · WASD để bò"],["Space","Nhảy hoặc vượt thùng thấp"],["Q / E","Nghiêng trái / phải"],["Alt","Giữ để nhìn quanh"],["V / T","Đổi góc nhìn / đổi vai"],["=","Tự động chạy"],["F","Tiếp tế ở thùng dấu cộng"],["H","Hồi máu"]],
-		[["Chuột trái","Bắn / giữ rồi thả để ném"],["Chuột phải","Giữ ngắm / hủy ném"],["1 / 2 / 3","Súng trường / shotgun / súng lục"],["4 / 5 / G","Lựu đạn nổ / khói / đổi loại"],["6 / X","Rút dao / cất dao"],["M / giữa","Đánh nhanh"],["R / B","Thay đạn / đổi chế độ súng trường"],["F2","Bật hoặc tắt bia bắn trả"],["F5","Đặt lại sân tập"],["Esc / F1","Tạm dừng / tiếp tục"]]]
+		[["Chuột trái","Bắn / giữ rồi thả để ném"],["Chuột phải","Giữ ngắm / hủy ném"],["1 / 2 / 3","Súng trường / shotgun / súng lục"],["4 / 5 / G","Lựu đạn nổ / khói / đổi loại"],["6 / X","Rút / cất vũ khí cận chiến"],["M / giữa","Đánh nhanh"],["R / B","Thay đạn / đổi chế độ súng trường"],["F2","Bật hoặc tắt bia bắn trả"],["F5","Đặt lại sân tập"],["Esc / F1","Tạm dừng / tiếp tục"]]]
 	for col in 2:
 		for i in lists[col].size():
 			var pos=x+33+col*451
@@ -202,7 +179,7 @@ func menu():
 			txt(pair[0],pos,row+20,16,GOLD)
 			txt(pair[1],pos+115,row+20,17,PAPER,0,false)
 			box(pos,row+31,422,1,Color("ffffff17"))
-	txt("TAB    TRANG BỊ",x+914,y+497,15,TEAL,1)
+	txt("F3   MẪU 3D     •     TAB   TRANG BỊ",x+914,y+497,15,TEAL,1)
 	txt("Low poly security guard © Jose Manuel   ·   CC BY 4.0   ·   Đã thêm khung xương và hoạt ảnh",x+33,y+497,14,LIGHT,0,false)
 	keycap("ENTER",x+33,y+525,67,GOLD)
 	txt("TIẾP TỤC",x+112,y+542,15)
@@ -214,6 +191,9 @@ func _draw():
 	cx=width/2
 	cy=height/2
 	var c=g.combat
+	if gallery_open:
+		gallery()
+		return
 	if g.gear.open:
 		inventory()
 		return
@@ -228,7 +208,9 @@ func _draw():
 	txt("HẠ  %02d" % c.kills,47,123,15)
 	txt("TRÚNG  %d%%" % roundi(c.hits*100.0/maxi(c.shots,1)),249,123,15,TEAL,1)
 	compass()
-	panel(width-225,26,195,109,NIGHT)
+	panel(width-225,26,195,140,NIGHT)
+	keycap("F3",width-209,131,30,TEAL)
+	txt("MẪU 3D",width-166,148,15)
 	keycap("TAB",width-209,100,36,TEAL)
 	txt("TRANG BỊ",width-166,117,15)
 	keycap("F1",width-209,38)
@@ -405,7 +387,10 @@ var inventory_bounds=Rect2()
 var textures={}
 
 func thumbnail(id,rect):
-	var key={"rounds":"ammo0","kits":"aid"}.get(id,id)
+	var key=g.gear.models.current({"rounds":"ammo0","kits":"aid"}.get(id,id))
+	draw_preview(key,rect)
+
+func draw_preview(key,rect):
 	if not textures.has(key):
 		textures[key]=load("res://thumbs/"+key+".png")
 	var tex: Texture2D=textures[key]
@@ -611,6 +596,7 @@ func inventory():
 	panel(x,y,1306,52,Color("101f29f7"))
 	draw_texture_rect(logo,Rect2(x+12,y+5,42,42),false)
 	txt("KHO ĐỒ",x+66,y+35,23)
+	txt("F3   MẪU 3D",x+1144,y+32,14,TEAL,1)
 	var bx=x
 	var nx=x+964
 	var gy=y+62
@@ -678,6 +664,92 @@ func inventory():
 		panel(p.x,p.y,240,54,RED if discard_now else GOLD)
 		thumbnail("gun"+str(held) if held is int else k.kind(held),Rect2(p.x+6,p.y+4,63,43))
 		txt(title,p.x+76,p.y+33,14,DARK_TEXT)
+
+const PER_PAGE=15
+var gallery_open=false
+var page=0
+var entries=[]
+var cards={}
+
+func open_gallery():
+	clear_drag()
+	if entries.is_empty():
+		for id in g.gear.models.VARIANTS:
+			for i in g.gear.models.VARIANTS[id].size(): entries.append([id,i])
+	gallery_open=true
+	g.pause_game(true)
+
+func close_gallery():
+	gallery_open=false
+	if not g.gear.open: g.pause_game(false)
+	queue_redraw()
+
+func gallery_input(event):
+	var step=0
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_ESCAPE,KEY_F3,KEY_TAB: close_gallery()
+			KEY_LEFT: step=-1
+			KEY_RIGHT: step=1
+	elif event is InputEventMouseMotion:
+		cursor=event.position
+	elif event is InputEventMouseButton and event.pressed:
+		match event.button_index:
+			MOUSE_BUTTON_WHEEL_DOWN: step=1
+			MOUSE_BUTTON_WHEEL_UP: step=-1
+			MOUSE_BUTTON_LEFT:
+				var hit=hit_area(cards,event.position)
+				if hit is int:
+					var pair=entries[hit]
+					g.gear.change_model(pair[0],pair[1])
+				elif hit=="close": close_gallery()
+				elif hit=="prev": step=-1
+				elif hit=="next": step=1
+	if step!=0:
+		page=posmod(page+step,ceili(float(entries.size())/PER_PAGE))
+		cards.clear()
+	queue_redraw()
+
+func gallery():
+	var x=cx-616
+	var y=cy-345
+	var kit=g.gear.models
+	cards.clear()
+	box(0,0,width,height,Color("0b1824ac"))
+	panel(x,y,1232,690,Color("101f29fc"))
+	box(x+24,y+20,5,45,GOLD)
+	txt("MẪU 3D   /   SÂN TẬP",x+45,y+40,23)
+	txt("Bấm để đổi ngoại hình. Chỉ số, loại đạn và hiệu ứng vẫn theo ô trang bị.",x+45,y+64,16,LIGHT,0,false)
+	cards.close=Rect2(x+1062,y+22,146,42)
+	draw_rect(cards.close,TEAL if cards.close.has_point(cursor) else GOLD)
+	txt("F3    ĐÓNG",x+1135,y+49,16,INK,0.5)
+	for j in mini(PER_PAGE,entries.size()-page*PER_PAGE):
+		var k=page*PER_PAGE+j
+		var id=entries[k][0]
+		var index=entries[k][1]
+		var active=kit.choices.get(id,0)==index
+		var pos=Vector2(x+24+(j%5)*239,y+88+floori(j/5.0)*173)
+		var r=Rect2(pos,Vector2(228,162))
+		cards[k]=r
+		var hover=r.has_point(cursor)
+		var color=TEAL if active else GOLD if hover else LIGHT
+		draw_rect(r,Color("2b4a49") if active else Color("253949"))
+		draw_rect(Rect2(pos+Vector2(6,33),Vector2(216,94)),Color("e6e7dc") if hover else Color("bccdcd"))
+		draw_preview(kit.key(id,index),Rect2(pos+Vector2(10,37),Vector2(208,86)))
+		var slot=kit.HELD.find(id)
+		var label=g.NAMES[slot] if slot>=0 else g.gear.ITEMS[id][0].to_upper()
+		txt(label,pos.x+10,pos.y+23,13,color)
+		if active: txt("✓",pos.x+216,pos.y+23,16,TEAL,1)
+		var title=kit.title(id,index) if kit.VARIANTS[id].size()>1 else label.capitalize()
+		txt(title,pos.x+114,pos.y+151,14,PAPER,0.5)
+		if active or hover: draw_rect(r,color,false,2)
+	txt("Lăn chuột hoặc dùng phím ← → để chuyển trang",x+24,y+651,16,LIGHT,0,false)
+	txt("TRANG   %d / %d" % [page+1,ceili(float(entries.size())/PER_PAGE)],x+1050,y+652,16,PAPER,0.5)
+	cards.prev=Rect2(x+899,y+625,78,40)
+	cards.next=Rect2(x+1130,y+625,78,40)
+	for id in ["prev","next"]:
+		draw_rect(cards[id],GOLD if cards[id].has_point(cursor) else LIGHT)
+		txt("←" if id=="prev" else "→",cards[id].get_center().x,y+652,22,INK,0.5)
 
 
 

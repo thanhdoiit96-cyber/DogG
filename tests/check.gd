@@ -35,6 +35,11 @@ func check(value,what):
 func run(game):
 	g=game
 	seed(123)
+	if "--models" in OS.get_cmdline_user_args():
+		await verify_models()
+		print("MODELS errors=",errors)
+		get_tree().quit(errors)
+		return
 	if "--loot" in OS.get_cmdline_user_args():
 		await verify_loot()
 		print("LOOT errors=",errors)
@@ -282,7 +287,7 @@ func run(game):
 	check(g.shoulder==-1,"shoulder switch")
 	tap(KEY_X)
 	await frames(22)
-	check(g.slot==5,"knife")
+	check(g.slot==5,"melee slot")
 	tap(KEY_G)
 	await frames(22)
 	mouse(1,true)
@@ -298,6 +303,87 @@ func run(game):
 	await frames(36)
 	print("COMPLETE errors=",errors)
 	get_tree().quit(errors)
+
+func verify_models():
+	var k=g.gear
+	var kit=k.models
+	var count=0
+	await frames(8)
+	await snap("kit_start")
+	for id in kit.VARIANTS:
+		for i in kit.VARIANTS[id].size():
+			var name=kit.key(id,i)
+			var mesh=load("res://field_models/"+name+".res")
+			check(mesh and mesh.get_aabb().has_volume() and ResourceLoader.exists("res://thumbs/"+name+".png"),name)
+			if id in kit.HELD:
+				kit.choices[id]=i
+				g.slot=kit.HELD.find(id)
+				g.rig.selected=-1
+				g.rig.equip(g.slot)
+				for root in [g.rig.gun,g.rig.viewgun]:
+					check(root.get_node(name).mesh==mesh,"equipped "+name)
+			count+=1
+	check(count==70,"selection count")
+	kit.choices.clear()
+	g.reset()
+	await frames(6)
+	tap(KEY_F3)
+	await frames(4)
+	check(g.paused and g.hud.gallery_open,"gallery opens")
+	await snap("models")
+	if DisplayServer.get_name()!="headless":
+		for i in 5:
+			await RenderingServer.frame_post_draw
+			var pos=g.hud.cards[i*15].get_center()
+			var event=InputEventMouseButton.new()
+			event.button_index=MOUSE_BUTTON_LEFT
+			event.position=pos
+			event.pressed=true
+			g._input(event)
+			var pair=g.hud.entries[i*15]
+			check(kit.choices.get(pair[0])==pair[1],"page "+str(i))
+			tap(KEY_RIGHT)
+			await frames(4)
+		check(g.hud.page==0,"gallery wraps")
+	tap(KEY_ESCAPE)
+	await frames(3)
+	check(not g.paused and not g.hud.gallery_open,"gallery closes")
+	kit.choices.clear()
+	g.reset()
+	await frames(4)
+	g.first_person=true
+	await frames(4)
+	await snap("kit_fps")
+	g.first_person=false
+	for item in ["pack1","heavy","plate","4x","silencer","grip","large","stock"]:
+		k.attach(item,0)
+	await frames(5)
+	var stock=g.rig.gun.get_node("stock")
+	check((stock.transform*stock.get_aabb()).position.z < -0.20,"stock extends behind grip")
+	await snap("kit_armor")
+	key(KEY_ALT)
+	g.free_yaw=1.50
+	g.free_pitch=-0.08
+	await frames(4)
+	await snap("kit_side")
+	key(KEY_ALT,false)
+	g.free_yaw=0
+	g.free_pitch=0
+	g.first_person=true
+	await frames(4)
+	await snap("kit_scope")
+	k.toggle()
+	await frames(4)
+	await snap("kit_bag")
+	tap(KEY_F3)
+	await frames(4)
+	tap(KEY_F3)
+	await frames(4)
+	check(g.paused and k.open and not g.hud.gallery_open,"return to inventory")
+	k.toggle()
+	check(g.rig.barrel.position.z>0.61,"silencer extends muzzle")
+	k.discard("ammo3")
+	check(k.ground[k.stacks.keys()[0]].has_node("ammo3"),"dropped grenade mesh")
 
 func reveal(id):
 	if DisplayServer.get_name()=="headless": return

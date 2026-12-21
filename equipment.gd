@@ -29,6 +29,7 @@ const LABELS={"pack":"BA LÔ","supply":"TIẾP TẾ","head":"MŨ","body":"GIÁP"
 const PROTECT={"titan":0.60,"helm":0.32,"heavy":0.52,"vest":0.28,"plate":0.46}
 const RACK=Vector3(1.92,0,2.93)
 var g
+var models=preload("res://field_kit.gd").new()
 var bag={}
 var armor={}
 var mounts=[{},{},{}]
@@ -60,10 +61,11 @@ func setup(game):
 		w.part(self,RACK+Vector3(-0.19+i*0.19,0.44,0.369),Vector3(0.087,0.24,0.022),"ffbe49",0,Vector3(0,0,-0.39))
 	add_child(rack_items)
 	rack_items.position=RACK+Vector3(0,0.85,0)
-	helmet(w,rack_items,Vector3(-0.32,0.036,0),true)
-	w.part(rack_items,Vector3(0.27,0.1,0),Vector3(0.49,0.19,0.37),"657259")
-	for z in [-0.1,0,0.1]:
-		w.part(rack_items,Vector3(0.27,0.202,z),Vector3(0.42,0.03,0.048),"3c5246")
+	var helmet=models.place(rack_items,"heavy")
+	helmet.position=Vector3(-0.34,-helmet.get_aabb().position.y,0)
+	var pack=models.place(rack_items,"pack1")
+	pack.rotation.x=PI/2
+	pack.position=Vector3(0.24,pack.get_aabb().end.z,0)
 	add_child(drop)
 	drop.setup(game)
 	reset()
@@ -84,7 +86,12 @@ func reset():
 	rack.clear()
 	for id in ITEMS:
 		if id not in RARE and id!="pack2": rack.append(id)
+	update_rack()
 	place("pack2",Vector3(-1.8,0,-0.55))
+
+func update_rack():
+	rack_items.visible=not rack.is_empty()
+	for part in rack_items.get_children(): part.visible=String(part.name) in rack
 
 func drop_position():
 	var angle=ground.size()*2.4
@@ -95,18 +102,30 @@ func place(id,at):
 	ground[id]=node
 	add_child(node)
 	node.position=at
-	if id in PACKS:
-		pack_mesh(g.world,node,id)
-		node.position.y+=0.25
-	elif id in ITEMS and ITEMS[id][1]=="head":
-		helmet(g.world,node,Vector3.UP*0.091,id=="heavy")
-	elif id in ITEMS and ITEMS[id][1]=="body":
-		vest(g.world,node,id!="vest")
-		node.position.y+=0.18
+	var item=kind(id)
+	if item=="kits": item="aid"
+	var height=0.14
+	if item in models.VARIANTS:
+		var part=models.place(node,item)
+		part.rotation.y=PI if item in PACKS else 0
+		var bounds=part.get_aabb()
+		part.position.y=0.012-bounds.position.y
+		height=bounds.size.y
 	else:
 		g.world.part(node,Vector3.UP*0.069,Vector3(0.35,0.14,0.24),"304a4e")
 		g.world.part(node,Vector3.UP*0.105,Vector3(0.09,0.077,0.25),"ffac35")
-	g.world.part(node,Vector3.UP*0.53,Vector3(0.13,0.13,0.13),"ffbc40",4,Vector3(0,0,PI*0.25))
+	g.world.part(node,Vector3.UP*maxf(0.53,height+0.14),Vector3(0.13,0.13,0.13),"ffbc40",4,Vector3(0,0,PI*0.25))
+
+func change_model(id,index):
+	models.choices[id]=index
+	for obj in ground.keys():
+		var item=kind(obj)
+		if item==id or (item=="kits" and id=="aid"):
+			var old=ground[obj]
+			place(obj,old.position)
+			old.queue_free()
+	g.rig.refresh()
+	g.rig.pose(g,0.0)
 
 func fill_drop():
 	for id in RARE:
@@ -133,7 +152,7 @@ func remove_source(id):
 		ground[id].queue_free()
 		ground.erase(id)
 		stacks.erase(id)
-	rack_items.visible=not rack.is_empty()
+	update_rack()
 
 func toggle():
 	open=not open
@@ -343,74 +362,7 @@ func protect(damage,head):
 		if id not in RARE:
 			rack.append(id)
 			life[id]=ITEMS[id][4]
-			rack_items.visible=true
+			update_rack()
 		g.rig.refresh()
 		g.tell(LABELS[slot]+" ĐÃ VỠ")
 	return damage-absorbed
-
-static func pack_mesh(w,root,id):
-	var tint={"pack1":"b7793e","pack2":"56694e","pack3":"345470"}[id]
-	var h={"pack1":0.32,"pack2":0.4,"pack3":0.46}[id]
-	w.part(root,Vector3.ZERO,Vector3(0.328,h,0.2),tint)
-	w.part(root,Vector3(0,h*0.32,-0.01),Vector3(0.344,0.094,0.215),"23373b")
-	w.part(root,Vector3(0,-0.065,-0.127),Vector3(0.263,0.155,0.09),tint)
-	for s in [-1,1]:
-		w.part(root,Vector3(0.095*s,0,-0.107),Vector3(0.031,h,0.035),"23373b")
-		w.part(root,Vector3(0.095*s,0.047,-0.129),Vector3(0.043,0.035,0.022),"e8ad53")
-		w.part(root,Vector3(0.179*s,-0.065,0),Vector3(0.055,0.178,0.143),tint)
-	for j in int(id.right(1)):
-		w.part(root,Vector3((j-(int(id.right(1))-1)*0.5)*0.049,-0.05,-0.177),Vector3(0.025,0.053,0.013),"ffd574")
-
-static func helmet(w,root,at,heavy):
-	var tint="415247" if heavy else "96754b"
-	w.part(root,at,Vector3(0.246,0.105,0.282),tint,10)
-	w.part(root,at+Vector3.UP*0.061,Vector3(0.194,0.058,0.226),tint,10)
-	w.part(root,at-Vector3.UP*0.038,Vector3(0.258,0.025,0.296),"232f30",10)
-	w.part(root,at+Vector3(0,-0.036,0.117),Vector3(0.199,0.023,0.105),tint)
-	if heavy:
-		for side in [-1,1]:
-			w.part(root,at+Vector3(side*0.106,-0.06,0),Vector3(0.037,0.096,0.084),"2f3a35")
-		w.part(root,at+Vector3(0,0.005,-0.137),Vector3(0.089,0.029,0.017),"d7a445")
-
-static func vest(w,root,heavy):
-	var tint="485c50" if heavy else "927142"
-	for side in [-1,1]:
-		w.part(root,Vector3(0,0.018,side*0.129),Vector3(0.369,0.326,0.074),tint)
-		w.part(root,Vector3(side*0.126,0.177,0),Vector3(0.068,0.068,0.258),tint)
-		w.part(root,Vector3(side*0.166,-0.033,0),Vector3(0.055,0.159,0.266),"353e36")
-	for i in 3:
-		w.part(root,Vector3(0,0.066-i*0.071,-0.172),Vector3(0.307,0.031,0.021),"263a34")
-		w.part(root,Vector3(0.103*(i-1),-0.042,0.183),Vector3(0.086,0.13,0.063),tint)
-	w.part(root,Vector3(0,0.129,-0.17),Vector3(0.148,0.038,0.024),"f0ae4d")
-
-static func accessory(w,root,kit,length):
-	var axis=Vector3(PI/2,0,0)
-	var optic=kit.get("optic","")
-	if optic=="dot":
-		w.part(root,Vector3(0,0.136,0.046),Vector3(0.083,0.085,0.041),"23373b")
-		w.part(root,Vector3(0,0.147,0.024),Vector3(0.061,0.048,0.006),"4ca9ad")
-	elif optic!="":
-		var size=0.34 if optic=="6x" else (0.29 if optic=="4x" else 0.185)
-		w.part(root,Vector3(0,0.146,0.056),Vector3(0.096,size,0.096),"192630",10,axis)
-		for sign_z in [-1,1]:
-			var at=Vector3(0,0.146,0.056+sign_z*size*0.5)
-			w.part(root,at,Vector3(0.115,0.06,0.115),"31444a",10,axis)
-			w.part(root,at+Vector3(0,0,sign_z*0.031),Vector3(0.086,0.006,0.086),"458a94",10,axis)
-	if kit.get("rail")=="grip":
-		w.part(root,Vector3(0,-0.09,0.318),Vector3(0.073,0.166,0.071),"223236",7)
-	if kit.get("rail")=="laser":
-		w.part(root,Vector3(-0.059,0.034,0.228),Vector3(0.048,0.121,0.048),"333b40",6,axis)
-		w.part(root,Vector3(-0.059,0.034,0.291),Vector3(0.027,0.01,0.027),"ff4220",6,axis)
-	if kit.has("stock"):
-		w.part(root,Vector3(0,-0.01,-0.236),Vector3(0.092,0.14,0.034),"36494b")
-	if kit.has("mag"):
-		var at=Vector3(0,-0.217,0.167) if length<0.7 and length>0.5 else Vector3(0,-0.035,0.145)
-		w.part(root,at,Vector3(0.088,0.104 if kit.mag=="large" else 0.045,0.11),"344a4e" if kit.mag=="large" else "f7af52")
-	if kit.has("tip"):
-		var extra={"silencer":0.206,"brake":0.097,"choke":0.074}[kit.tip]
-		w.part(root,Vector3(0,0.066,length+extra*0.5),Vector3(0.073,extra,0.073),"273739",8,axis)
-		if kit.tip=="brake":
-			for i in 3:
-				w.part(root,Vector3(0,0.066,length+0.02+i*0.03),Vector3(0.081,0.013,0.081),"111b20",8,axis)
-		length+=extra
-	return length

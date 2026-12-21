@@ -2,6 +2,12 @@
 
 Demo bắn súng low poly một người chơi trên Windows 64-bit. Chạy **build/FieldKit/RedMesa.exe** để vào thẳng sân tập. Bản đóng gói chạy độc lập, không yêu cầu cài Godot hoặc đăng nhập.
 
+## Đổi mẫu 3D
+
+Nhấn **F3** trong sân tập hoặc kho đồ. Dùng con lăn hoặc phím mũi tên trái và phải để xem 70 mẫu trên 5 trang. Bấm vào một mẫu rồi đóng bảng bằng **F3** hoặc **Esc**. Dấu tích chỉ ngoại hình đang chọn trong từng nhóm. Trang bị vẫn cần được nhặt và lắp trong kho. Lựa chọn có hiệu lực trong phiên chơi hiện tại.
+
+Các mẫu dùng chung ô sẽ giữ cơ chế của ô đó. Ví dụ, súng bắn tỉa và SMG dùng thông số Carbine, súng phóng pháo sáng dùng thông số Revolver. Lựu đạn cháy và choáng vẫn gây nổ thường. Chân chống dùng ô tay cầm, đèn dùng ô laser. Mẫu cận chiến mặc định là chảo.
+
 ## Kho đồ
 
 Nhấn **Tab** để mở kho. **Ba lô** bên trái có một danh sách cuộn chung cho đạn, vật phẩm rời, lựu đạn và thuốc. **Gần đây** bên phải hiển thị đồ trong tầm nhặt. Bảng bên dưới so sánh món đang trỏ với trang bị hiện tại.
@@ -70,12 +76,12 @@ Nhấn **B** để đổi giữa bắn tự động, loạt ba và từng viên 
 | Q, E | Giữ để nghiêng trái hoặc phải |
 | Alt, V, T | Giữ để nhìn quanh, đổi góc nhìn thứ nhất/thứ ba, đổi vai |
 | Chuột phải | Giữ để ngắm. Đứng yên và giữ thêm Shift để nín thở |
-| Chuột trái | Bắn, chém dao hoặc giữ để chuẩn bị ném rồi thả |
+| Chuột trái | Bắn, đánh cận chiến hoặc giữ để chuẩn bị ném rồi thả |
 | 1, 2, 3 hoặc cuộn chuột | Súng trường, shotgun, súng lục |
 | B, R | Đổi chế độ súng trường hoặc thay đạn |
 | 4, 5, G | Chọn lựu đạn nổ, lựu đạn khói hoặc đổi loại |
 | Chuột phải khi chuẩn bị ném | Hủy ném. Lựu đạn nổ có thời gian 3,5 giây tính từ khi giữ chuột trái |
-| 6, X, M hoặc chuột giữa | Chọn dao, đổi giữa dao và súng, đánh nhanh bằng M hoặc chuột giữa |
+| 6, X, M hoặc chuột giữa | Chọn vũ khí cận chiến, đổi với súng, đánh nhanh bằng M hoặc chuột giữa |
 | Tab | Mở hoặc đóng kho đồ |
 | F | Nhặt một món trong tầm hoặc tiếp tế ở thùng dấu cộng xanh khi không có đồ gần đó |
 | H | Dùng túi cứu thương |
@@ -94,7 +100,7 @@ Dùng Godot 4.7.2, chọn Import rồi mở **project.godot**. Nhấn F6 hoặc 
 
 Tệp Guard.glb đã có khung xương và có thể nhập trực tiếp vào Godot. Các chuyển động được tính trong guard.gd khi game chạy. Để tạo lại Guard.glb từ tệp gốc low_poly_security_guard.glb, chạy `node tools/rig-guard.cjs`.
 
-Ảnh thu nhỏ trong **thumbs/** được dựng sẵn bằng Godot. Để tạo lại, chạy `godot --path . --script tools/thumbnails.gd` với trình kết xuất đồ họa rồi chạy lệnh nhập tài nguyên bên dưới.
+[Danh sách đã chọn](asset_library/red_mesa_selection.json) và [nguồn model](asset_library/SOURCES.md) nằm trong thư viện gốc. Thư mục này được bỏ qua khi xuất game. Chạy `godot --headless --script tools/bake_field_models.gd` để tạo lại mesh tĩnh trong **field_models/** từ 70 GLB, theo bảng ghép trong **field_kit.gd**. Để tạo ảnh trong **thumbs/**, chạy `godot --path . --script tools/thumbnails.gd` với trình kết xuất đồ họa rồi chạy lệnh nhập tài nguyên bên dưới.
 
 Lệnh kiểm tra từ thư mục dự án khi Godot có trong PATH
 
@@ -102,6 +108,7 @@ Lệnh kiểm tra từ thư mục dự án khi Godot có trong PATH
 godot --headless --path . --import
 godot --headless --path . --fixed-fps 60 --quit-after 2200 -- --verify
 godot --headless --path . --fixed-fps 60 --quit-after 2200 -- --verify --loadout
+godot --path . --fixed-fps 60 --quit-after 2200 -- --verify --models
 godot --path . --fixed-fps 60 --quit-after 2200 -- --verify --loot
 godot --headless --path . --export-release Windows build/FieldKit/RedMesa.exe
 ```

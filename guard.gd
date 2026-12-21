@@ -40,13 +40,12 @@ func refresh():
 			root.remove_child(m)
 			m.queue_free()
 	if gear.armor.has("head"):
-		gear.helmet(world,headgear,Vector3(0,0.192,0.013),gear.armor.head=="heavy")
+		var hat=gear.models.place(headgear,gear.armor.head,Vector3(0,0.166,0.013))
+		hat.scale=Vector3.ONE*1.05
 	if gear.armor.has("body"):
-		gear.vest(world,armor,gear.armor.body!="vest")
-		if gear.armor.body=="titan":
-			world.part(armor,Vector3(0,0.131,0.17),Vector3(0.21,0.048,0.028),"ffad41")
+		gear.models.place(armor,gear.armor.body,Vector3(0,0.006,0))
 	if gear.armor.has("pack"):
-		gear.pack_mesh(world,backpack,gear.armor.pack)
+		gear.models.place(backpack,gear.armor.pack)
 	var active=selected
 	selected=-1
 	equip(active)
@@ -58,43 +57,13 @@ func equip(slot):
 		for c in root.get_children():
 			root.remove_child(c)
 			c.queue_free()
-		var metal="27333b"
-		var wood="a65329"
-		var brass="efac48"
-		var dark="17212a"
 		if root==viewgun:
-			world.part(root,Vector3(0,-0.048,0.01),Vector3(0.115,0.097,0.111),"cf9067",7)
-			world.part(root,Vector3(-0.035,-0.126,-0.104),Vector3(0.118,0.31,0.11),"dfdfdf",7,Vector3(0.94,0,-0.22))
+			world.part(root,Vector3(0,-0.048,0.01),Vector3(0.088,0.09,0.098),"cf9067",7)
+			world.part(root,Vector3(-0.035,-0.126,-0.104),Vector3(0.104,0.31,0.098),"dfdfdf",7,Vector3(0.94,0,-0.22))
 			if slot<2:
-				world.part(root,Vector3(0.045,-0.04,0.31),Vector3(0.135,0.103,0.14),"cf9067",7)
-				world.part(root,Vector3(0.155,-0.175,0.256),Vector3(0.124,0.34,0.135),"dfdfdf",7,Vector3(0.39,0,0.7))
-		var length=[0.68,0.77,0.33,0.1,0.1,0.07][slot]
-		if slot<3:
-			world.part(root,Vector3(0,-0.055,0),Vector3(0.075,0.19,0.1),wood,0,Vector3(-0.25,0,0))
-			world.part(root,Vector3(0,0.048,0.09),Vector3(0.094,0.105,0.32),metal)
-			world.part(root,Vector3(0,0.066,length*0.59),Vector3(0.051,length*0.82,0.051),dark,8,Vector3(PI/2,0,0))
-			world.part(root,Vector3(0,0.105,length-0.04),Vector3(0.024,0.054,0.026),brass)
-			if slot!=2:
-				world.part(root,Vector3(0,0.003,-0.137),Vector3(0.078,0.105,0.165),wood,0,Vector3(-0.13,0,0))
-				world.part(root,Vector3(0,0,-0.22),Vector3(0.083,0.123,0.024),dark)
-				world.part(root,Vector3(0,0.015,0.345),Vector3(0.099,0.096,0.26),wood)
-				for j in 4:
-					world.part(root,Vector3(0,0.016,0.25+j*0.06),Vector3(0.105,0.099,0.019),metal)
-				if slot==0:
-					world.part(root,Vector3(0,-0.086,0.14),Vector3(0.078,0.25,0.1),dark,0,Vector3(-0.18,0,0))
-				else:
-					world.part(root,Vector3(0,0.018,0.52),Vector3(0.044,0.36,0.044),metal,8,Vector3(PI/2,0,0))
-			else:
-				world.part(root,Vector3(0,0.052,0.076),Vector3(0.135,0.114,0.135),brass,8,Vector3(PI/2,0,0))
-		elif slot<5:
-			world.part(root,Vector3.ZERO,Vector3(0.12,0.145,0.12),"617040" if slot==3 else "47849a",7)
-			world.part(root,Vector3(0,0.09,0),Vector3(0.055,0.055,0.068),metal)
-			world.part(root,Vector3(0,0.027,0),Vector3(0.126,0.017,0.126),brass,7)
-		else:
-			world.part(root,Vector3.ZERO,Vector3(0.05,0.22,0.054),wood)
-			world.part(root,Vector3(0,0.23,0),Vector3(0.04,0.27,0.09),"c3d2d5",-5)
-		if slot<3:
-			length=gear.accessory(world,root,gear.mounts[slot],length)
+				world.part(root,Vector3(0.027,-0.004,0.31),Vector3(0.088,0.088,0.12),"cf9067",7)
+				world.part(root,Vector3(0.137,-0.147,0.256),Vector3(0.107,0.34,0.11),"dfdfdf",7,Vector3(0.39,0,0.7))
+		var tip=gear.models.assemble(root,slot,gear.mounts[slot] if slot<3 else {})
 		var bounds=[]
 		for part in root.get_children():
 			bounds.append([part.transform,part.get_aabb()])
@@ -102,7 +71,7 @@ func equip(slot):
 		else: view_parts=bounds
 		muzzle=Node3D.new()
 		root.add_child(muzzle)
-		muzzle.position=Vector3(0,0.066,length)
+		muzzle.position=tip
 		if root==gun: barrel=muzzle
 
 # Rotate a limb in skeleton space, preserving its length and parent pose.
@@ -169,7 +138,7 @@ func pose(g,dt):
 	var chest=sk.get_bone_global_pose(2)
 	headgear.transform=sk.get_bone_global_pose(4)
 	armor.transform=chest
-	backpack.transform=chest*Transform3D(Basis.IDENTITY,Vector3(0,0.015,-0.274 if gear.armor.has("body") else -0.225))
+	backpack.transform=chest*Transform3D(Basis.IDENTITY,Vector3(0,0.015,-0.279 if gear.armor.has("body") else -0.238))
 
 	# Alternate planted and advancing legs. When prone the flexed knee goes out,
 	# keeping the shin above the ground while the opposite arm reaches forward.

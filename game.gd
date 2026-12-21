@@ -2,7 +2,7 @@ extends Node3D
 
 const CAP=[30,6,6,1,1,1]
 const RESERVE=[150,42,48,4,3,0]
-const NAMES=["CARBINE","SHOTGUN","REVOLVER","LỰU ĐẠN","KHÓI","DAO"]
+const NAMES=["CARBINE","SHOTGUN","REVOLVER","LỰU ĐẠN","KHÓI","CẬN CHIẾN"]
 const MODES=["TỰ ĐỘNG","LOẠT 3","TỪNG VIÊN"]
 const SPAWN=Vector3(0,0.02,4.0)
 var world=preload("res://desert.gd").new()
@@ -187,6 +187,13 @@ func die():
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func _input(event):
+	if hud.gallery_open:
+		hud.gallery_input(event)
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_F3 and hp>0 and (not paused or gear.open):
+		if not primed and task=="":
+			hud.open_gallery()
+		return
 	if gear.open:
 		if event is InputEventKey and event.pressed and not event.echo:
 			match event.keycode:

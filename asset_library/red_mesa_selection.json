@@ -1,0 +1,285 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "file": "01_weapons/Pichuliru_Melee_Blunt/Pickaxe.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Melee_Blunt/Hammer.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Melee_Blunt/Frying_Pan.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Melee_Blunt/Shovel.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Grenades/Frag_Grenade_West.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Grenades/Incendiary_Grenade_East.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Grenades/Smoke_Grenade_West.glb",
+      "slot": "ammo4"
+    },
+    {
+      "file": "01_weapons/Pichuliru_Grenades/Flashbang_Grenade_East.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Guns_West/Pistol_West.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Guns_East/Pistol_Compact_East.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Guns_West/Pistol_West-9rvoLoybFB.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Guns_West/Shotgun_Auto_West.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Guns_East/Smg_Compact_East.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Guns_West/Smg_West.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Guns_West/Rifle_West.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Guns_East/Rifle_Battle_East.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Guns_East/Sniper_Rifle_East.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Guns_East/Sniper_Material_East.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Guns_West/Smg_Compact_West.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Guns_East/Smg_Full_East.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Guns_West/Sniper_Rifle_West.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Guns_East/Rifle_Assault_East.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Guns_West/Sniper_Material_West.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Pichuliru_Guns_West/Assault_Rifle_West.glb",
+      "slot": "carbine"
+    },
+    {
+      "file": "01_weapons/Quaternius_Survival_Pack/Flare_Gun.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Quaternius_Ultimate_Guns_Pack/Shotgun-ZmPTnh7njL.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Quaternius_Ultimate_Guns_Pack/Assault_Rifle.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Quaternius_Ultimate_Guns_Pack/Sniper_Rifle.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Quaternius_Ultimate_Guns_Pack/Submachine_Gun.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Quaternius_Ultimate_Guns_Pack/Sniper_Rifle-ASOMZIErq3.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Quaternius_Ultimate_Guns_Pack/Shotgun_Short_Stock.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Quaternius_Ultimate_Guns_Pack/Submachine_Gun-nsP3JukU73.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Quaternius_Ultimate_Guns_Pack/Revolver-9C26wSpMS0.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Quaternius_Ultimate_Guns_Pack/Assault_Rifle-fpLucho45C.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Quaternius_Ultimate_Guns_Pack/Sniper_Rifle-i65hEldsw6.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Quaternius_Ultimate_Guns_Pack/Sniper_Rifle-TKaBjAEofL.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Quaternius_Ultimate_Guns_Pack/Pistol-52kQzphmeF.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Quaternius_Ultimate_Guns_Pack/Assault_Rifle-Bgvuu4CUMV.glb",
+      "slot": null
+    },
+    {
+      "file": "01_weapons/Quaternius_Ultimate_Guns_Pack/Bullpup.glb",
+      "slot": null
+    },
+    {
+      "file": "02_attachments/Pichuliru_Gun_Attachments/Scope.glb",
+      "slot": "4x"
+    },
+    {
+      "file": "02_attachments/Pichuliru_Gun_Attachments/Rifle_Scope.glb",
+      "slot": "6x"
+    },
+    {
+      "file": "02_attachments/Quaternius_Ultimate_Guns_Pack/Tripod.glb",
+      "slot": null
+    },
+    {
+      "file": "02_attachments/Red_Mesa/choke.glb",
+      "slot": "choke"
+    },
+    {
+      "file": "02_attachments/Red_Mesa/brake.glb",
+      "slot": "brake"
+    },
+    {
+      "file": "02_attachments/Red_Mesa/fast.glb",
+      "slot": "fast"
+    },
+    {
+      "file": "02_attachments/Quaternius_Ultimate_Guns_Pack/Scope.glb",
+      "slot": null
+    },
+    {
+      "file": "02_attachments/Quaternius_Ultimate_Guns_Pack/Bipod.glb",
+      "slot": null
+    },
+    {
+      "file": "02_attachments/Pichuliru_Gun_Attachments/Magnified_Sight.glb",
+      "slot": "2x"
+    },
+    {
+      "file": "02_attachments/Pichuliru_Gun_Attachments/Magnified.glb",
+      "slot": null
+    },
+    {
+      "file": "02_attachments/Pichuliru_Gun_Attachments/Flashlight_Attachment-O04ECvCIwJ.glb",
+      "slot": null
+    },
+    {
+      "file": "02_attachments/Pichuliru_Gun_Attachments/Red_Dot.glb",
+      "slot": null
+    },
+    {
+      "file": "02_attachments/Pichuliru_Gun_Attachments/Holographic.glb",
+      "slot": null
+    },
+    {
+      "file": "02_attachments/Red_Mesa/stock.glb",
+      "slot": "stock"
+    },
+    {
+      "file": "02_attachments/Pichuliru_Gun_Attachments/Flashlight_Attachment.glb",
+      "slot": null
+    },
+    {
+      "file": "02_attachments/Pichuliru_Gun_Attachments/Foregrip-yGxkn9quFx.glb",
+      "slot": null
+    },
+    {
+      "file": "02_attachments/Pichuliru_Gun_Attachments/Suppressor.glb",
+      "slot": "silencer"
+    },
+    {
+      "file": "02_attachments/Red_Mesa/large.glb",
+      "slot": "large"
+    },
+    {
+      "file": "02_attachments/Pichuliru_Gun_Attachments/Foregrip.glb",
+      "slot": "grip"
+    },
+    {
+      "file": "02_attachments/Pichuliru_Gun_Attachments/Suppressor-QWfBIqy0VW.glb",
+      "slot": null
+    },
+    {
+      "file": "03_gear/Red_Mesa/titan.glb",
+      "slot": "titan"
+    },
+    {
+      "file": "03_gear/Red_Mesa/plate.glb",
+      "slot": "plate"
+    },
+    {
+      "file": "03_gear/Red_Mesa/vest.glb",
+      "slot": "vest"
+    },
+    {
+      "file": "03_gear/Red_Mesa/pack3.glb",
+      "slot": "pack3"
+    },
+    {
+      "file": "03_gear/Red_Mesa/heavy.glb",
+      "slot": "heavy"
+    },
+    {
+      "file": "03_gear/Red_Mesa/pack2.glb",
+      "slot": "pack2"
+    },
+    {
+      "file": "03_gear/Red_Mesa/pack1.glb",
+      "slot": "pack1"
+    },
+    {
+      "file": "03_gear/Red_Mesa/helm.glb",
+      "slot": "helm"
+    },
+    {
+      "file": "03_gear/Quaternius_Survival_Pack/First_Aid_Kit-wP00rePSRD.glb",
+      "slot": null
+    },
+    {
+      "file": "03_gear/Quaternius_Toon_Shooter_Game_Kit/Health.glb",
+      "slot": null
+    },
+    {
+      "file": "03_gear/Quaternius_Survival_Pack/First_Aid_Kit.glb",
+      "slot": "aid"
+    }
+  ]
+}
