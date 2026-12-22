@@ -93,6 +93,8 @@ var match_seed=0
 var in_menu=false
 var options=preload("res://options.gd").new()
 var net=preload("res://online.gd").new()
+var loading=preload("res://loading.gd").new()
+var initializing=true
 
 func profile(index):
 	return Weapons.get_stats(gear.guns[index])
@@ -144,8 +146,19 @@ func start_loadout():
 func _ready():
 	testing=OS.has_feature("editor") and "--verify" in OS.get_cmdline_user_args()
 	survival="--valley" in OS.get_cmdline_user_args() if testing else not Engine.get_meta("training",false)
+	get_window().title="DogG"
+	add_child(loading)
+	if DisplayServer.get_name()!="headless":
+		DisplayServer.set_icon(preload("res://brand/dogg.svg").get_image())
+		if not testing and (not OS.has_feature("editor") or "--script" not in OS.get_cmdline_args()):
+			var target="KHE GIÓ" if survival else "SÂN TẬP"
+			loading.begin(target if Engine.get_meta("direct_play",false) else "")
+			await RenderingServer.frame_post_draw
 	world=preload("res://valley.gd").new() if survival else preload("res://desert.gd").new()
 	add_child(world)
+	if loading.visible:
+		loading.step(0.52,"Đang tải trang bị")
+		await RenderingServer.frame_post_draw
 	if survival:
 		zone=preload("res://zone.gd").new()
 		add_child(zone)
@@ -182,6 +195,9 @@ func _ready():
 	gear.setup(self)
 	rig.setup(world,camera,gear)
 	rig.equip(slot)
+	if loading.visible:
+		loading.step(0.8,"Đang chuẩn bị âm thanh")
+		await RenderingServer.frame_post_draw
 	add_child(combat)
 	combat.setup(self)
 	hud.g=self
@@ -191,6 +207,8 @@ func _ready():
 	add_child(net)
 	add_child(options)
 	options.setup(self)
+	initializing=false
+	loading.finish()
 	if testing:
 		var test=load("res://tests/check.gd").new()
 		add_child(test)
@@ -220,6 +238,13 @@ func _ready():
 			add_child(probe)
 			probe.run(self)
 
+func play_solo():
+	if loading.visible or not net.menu.can_play(): return
+	loading.begin("KHE GIÓ   /   CHƠI ĐƠN")
+	if loading.visible: await RenderingServer.frame_post_draw
+	if in_menu and not online: start_play()
+	loading.finish()
+
 func start_play():
 	if not online and not net.menu.can_play(): return
 	in_menu=false
@@ -247,7 +272,7 @@ func switch_scene(training,direct):
 	get_tree().reload_current_scene.call_deferred()
 
 func _notification(what):
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not testing and not in_menu and hp>0:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and not initializing and is_node_ready() and not testing and not in_menu and hp>0:
 		pause_game(true)
 
 func pause_game(value):
@@ -332,12 +357,33 @@ func die():
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func _input(event):
+	if initializing: return
 	if options.visible:
 		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
 			options.close()
 			get_viewport().set_input_as_handled()
 		return
 	if in_menu or net.reconnecting or net.returning: return
+	if online and not paused and not zone.expanded and net.result=="" and event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode==KEY_L:
+			net.feed_open=not net.feed_open
+			net.feed_page=0
+			hud.queue_redraw()
+			return
+		if net.feed_open and event.keycode in [KEY_PAGEUP,KEY_PAGEDOWN,KEY_ESCAPE]:
+			if event.keycode==KEY_ESCAPE: net.feed_open=false
+			else: net.feed_page=clampi(net.feed_page+(1 if event.keycode==KEY_PAGEDOWN else -1),0,net.feed_pages()-1)
+			hud.queue_redraw()
+			return
+	if online and net.rescue_peer!="":
+		if event is InputEventKey and event.keycode==KEY_F and not event.pressed:
+			net.stop_rescue()
+		elif event is InputEventKey and event.pressed and event.keycode in [KEY_ESCAPE,KEY_F1,KEY_W,KEY_A,KEY_S,KEY_D]:
+			net.stop_rescue()
+		elif not event is InputEventMouseMotion: return
+	if online and net.down and not paused:
+		if event is InputEventMouseButton and not zone.expanded: return
+		if event is InputEventKey and event.keycode not in [KEY_ESCAPE,KEY_F1,KEY_M]: return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if online and (net.result!="" or hp<=0):
 			if event.keycode in [KEY_ESCAPE,KEY_ENTER]: net.back()
@@ -443,6 +489,7 @@ func _input(event):
 					if hp<100 and kits>0: act("heal",2.4)
 					else: tell("ĐẦY MÁU" if hp>=100 else "HẾT TÚI CỨU THƯƠNG")
 			KEY_F:
+				if online and task=="" and not primed and net.begin_rescue(): return
 				var nearby=gear.nearby()
 				if survival and (task!="" or primed): return
 				if not gear.nearby_boxes().is_empty(): gear.toggle()
@@ -805,6 +852,7 @@ func apply_recoil():
 	sway=clampf(sway+side*randf_range(0.8,1.0)*impulse.x*strength,-0.05,0.05)
 
 func _physics_process(dt):
+	if initializing: return
 	if in_menu:
 		rig.pose(self,dt)
 		return
@@ -855,7 +903,10 @@ func _physics_process(dt):
 	rig.pose(self,dt)
 	update_throw(dt)
 	var trigger=pressed or burst>0 or (shooting and slot<3 and profile(slot).automatic and gear.fire_modes[slot]==0)
-	if trigger and not Input.is_key_pressed(KEY_ALT) and task=="" and cooldown<=0 and not primed: fire()
+	if online and (net.down or net.rescue_peer!=""):
+		rig.gun.visible=false
+		rig.viewgun.visible=false
+	if trigger and not net.down and net.rescue_peer=="" and not Input.is_key_pressed(KEY_ALT) and task=="" and cooldown<=0 and not primed: fire()
 	continuous_trigger=trigger and task==""
 	pressed=false
 	combat.prediction(primed)

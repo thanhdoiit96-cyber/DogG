@@ -7,7 +7,7 @@ const GOLD=Color("ffc054")
 const LIGHT=Color("c4cfd1")
 const TEAL=Color("67e6bf")
 const RED=Color("ff6748")
-const logo=preload("res://sun.svg")
+const logo=preload("res://brand/dogg.svg")
 var font=SystemFont.new()
 var bold=SystemFont.new()
 var width
@@ -133,7 +133,7 @@ func weapon_icon(x,y,slot):
 	var key=g.gear.guns[slot] if slot<3 else g.gear.models.current(g.gear.models.HELD[slot])
 	draw_preview(key,Rect2(x-4,y-4,117,38))
 
-func status():
+func status(rescue_available=false):
 	var y=height-115
 	panel(30,y,278,86)
 	var state=["ĐỨNG","NGỒI THẤP","NẰM SẤP"][g.stance]
@@ -141,13 +141,14 @@ func status():
 	elif g.running: state="CHẠY NHANH"
 	elif g.stance==1 and g.moving: state="ĐI KHOM"
 	txt(state,48,y+26,14,PAPER)
-	txt("HP",228,y+26,13,LIGHT)
-	txt(g.hp,289,y+27,21,TEAL if g.hp>30 else RED,1)
+	var hp_color=RED if g.net.down or g.hp<=30 else TEAL
+	txt("SỨC BỀN" if g.net.down else "HP",246,y+26,13,LIGHT,1)
+	txt(g.hp,289,y+27,21,hp_color,1)
 	box(48,y+37,242,11,Color("49525b"))
-	box(48,y+37,g.hp*2.42,11,TEAL if g.hp>30 else RED)
+	box(48,y+37,g.hp*2.42,11,hp_color)
 	box(48,y+54,242,4,Color("49525b"))
 	box(48,y+54,g.stamina*2.42,4,GOLD)
-	txt("H    CỨU THƯƠNG   ×%d" % g.kits,48,y+76,13,LIGHT)
+	txt("CHỜ ĐỒNG ĐỘI" if g.net.down else "H    CỨU THƯƠNG   ×%d" % g.kits,48,y+76,13,LIGHT)
 	txt("F1   MENU" if g.online else "F5   ĐẶT LẠI",289,y+76,13,LIGHT,1)
 	var x=width-332
 	panel(x,y,302,86)
@@ -201,7 +202,7 @@ func status():
 	if nearby.is_empty() and g.near_supply(): msg="F    TIẾP TẾ ĐẠN VÀ THUỐC"
 	if boxes.is_empty() and g.slot<3 and g.ammo[g.slot]==0 and g.task=="": msg="R    THAY ĐẠN"
 	if g.note_time>0: msg=g.note
-	if g.primed: msg=""
+	if g.primed or g.net.down or g.net.rescue_peer!="" or rescue_available: msg=""
 	if msg!="":
 		panel(cx-152,height-99,304,39)
 		txt(msg,cx,height-73,15,GOLD,0.5)
@@ -212,7 +213,7 @@ func menu():
 	var y=cy-290
 	panel(x,y,952,580,Color("12212bfa"))
 	box(x+27,y+27,6,45,GOLD)
-	txt("RED MESA    /    ĐIỀU KHIỂN",x+50,y+60,28)
+	txt("DogG    /    ĐIỀU KHIỂN",x+50,y+60,28)
 	txt("KHE GIÓ" if g.survival else "SÂN TẬP    01",x+916,y+57,15,GOLD,1)
 	var lists=[
 		[["W A S D","Di chuyển"],["Shift / Ctrl","Chạy nhanh / đi chậm"],["C / Z","Ngồi / nằm · WASD để bò"],["Space","Nhảy hoặc vượt thùng thấp"],["Q / E","Nghiêng trái / phải"],["Alt","Giữ để nhìn quanh"],["V / T","Đổi góc nhìn / đổi vai"],["=","Tự động chạy"],["F","Tiếp tế ở thùng dấu cộng"],["H / Y","Hồi máu / uống tăng lực"]],
@@ -223,8 +224,8 @@ func menu():
 		lists[1][7]=["F6","Đổi sang sân tập"]
 		lists[1][8]=["F5","Ván mới, đổi điểm xuất phát"]
 		if g.online:
-			lists[1][7]=["Đội","Đồng đội có tên màu xanh"]
-			lists[1][8]=["Online","Trận đấu vẫn tiếp diễn"]
+			lists[1][7]=["Giữ F","Cứu đồng đội trong 6 giây"]
+			lists[1][8]=["L","Mở / đóng nhật ký hạ gục"]
 			lists[1][9]=["Esc / F1","Đóng bảng điều khiển"]
 	else: lists[0][7]=["= / F6","Chạy tự động / đến Khe Gió"]
 	for col in 2:
@@ -262,9 +263,7 @@ func draw_entry():
 			draw_circle(Vector2(53,162+row*32),5,g.zone.PIN_COLORS[int(m.spawn)%3])
 			txt(m.name+("   •   Bạn" if m.id==g.net.state.id else ""),69,168+row*32,16)
 			row+=1
-		var sides={}
-		for member in f.roster: sides[member.side]=true
-		txt("%d người   /   %d đội" % [g.net.alive,sides.size()],48,291,15,GOLD)
+		txt("CÒN SỐNG    %d" % g.net.alive,48,291,15,GOLD)
 		panel(cx-240,146,480,42,INK)
 		txt("1 chảo    •    2 ô súng chính    •    1 ô súng lục    •    4 ô đồ",cx,173,16,PAPER,0.5)
 	elif f.phase=="plane":
@@ -301,7 +300,7 @@ func match_report():
 	var accent=GOLD if net.won else RED
 	panel(x,y,850,528,Color("0e202df7"))
 	box(x,y+30,6,90,accent)
-	txt("RED MESA     /     KHE GIÓ     •     ĐỘI %d" % (net.side+1),x+38,y+54,16,TEAL)
+	txt("DogG     /     KHE GIÓ     •     ĐỘI %d" % (net.side+1),x+38,y+54,16,TEAL)
 	txt(net.result,x+35,y+111,46,accent)
 	draw_texture_rect(logo,Rect2(x+706,y+23,101,101),false)
 	if net.seconds:
@@ -333,17 +332,50 @@ func combat_log():
 	panel(30,205,237,36,NIGHT)
 	txt("HẠ   %02d" % net.kills,45,229,16,GOLD)
 	txt("HỖ TRỢ   %02d" % net.assists,250,229,16,TEAL,1)
-	if not g.options.show_feed: return
-	var y=26
-	for event in net.feed:
-		var msg=(event.by+"    /    " if event.by!="" else "")+event.reason+"    ›    "+event.target
-		var pt=15
-		while pt>10 and bold.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x>364: pt-=1
-		var w=bold.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x+28
-		var x=width-249-w
-		panel(x,y,w,31,NIGHT)
-		txt(msg,x+14,y+21,pt,GOLD if event.mine else PAPER)
-		y+=35
+	draw_feed()
+
+func draw_feed():
+	var net=g.net
+	var rows=net.feed_rows()
+	if not net.feed_open and rows.is_empty(): return
+	var edge=width-26
+	var y=306
+	if net.feed_open:
+		panel(edge-396,y,396,30,INK)
+		txt("L   Thu gọn     •     PgUp / PgDn     %d / %d" % [net.feed_page+1,net.feed_pages()],edge-12,y+20,14,TEAL,1)
+		y+=33
+		if rows.is_empty():
+			txt("Chưa có lượt hạ gục",edge-8,y+18,14,PAPER,1,true,true)
+	for row in rows:
+		var msg=(row.by+"   ›   " if row.by!="" else "")+row.target+"    ·    "+row.reason
+		var pt=14 if net.feed_open else 13
+		while pt>10 and bold.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x>376: pt-=1
+		var w=mini(396,ceili(bold.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x)+20)
+		panel(edge-w,y,w,22,INK if net.feed_open else NIGHT)
+		draw_string(bold,Vector2(edge-w+10,y+16),msg,HORIZONTAL_ALIGNMENT_LEFT,w-18,pt,GOLD if row.mine else PAPER)
+		y+=24
+	if not net.feed_open and net.feed.size()>net.FEED_RECENT:
+		panel(edge-208,y,208,22,NIGHT)
+		txt("L    Xem thêm   •   %d lượt" % net.feed.size(),edge-10,y+16,13,TEAL,1)
+
+func draw_rescue(mate):
+	var net=g.net
+	var now=Time.get_ticks_msec()
+	var y=height-168
+	if net.down:
+		panel(cx-214,y-63,428,58,INK)
+		txt("BỊ THƯƠNG    •    CÒN %d GIÂY" % maxi(0,ceili((net.bleed_end-now)/1000.0)),cx,y-39,18,RED,0.5)
+		txt("WASD    Bò đến chỗ đồng đội để được cứu",cx,y-16,14,PAPER,0.5)
+	if net.rescue_end>0:
+		panel(cx-176,y,352,52,INK)
+		var remaining=maxi(0,net.rescue_end-now)
+		var title="ĐANG ĐƯỢC CỨU" if net.down else "GIỮ F   •   ĐANG CỨU"
+		txt(title+"     %.1f s" % (remaining/1000.0),cx,y+25,16,TEAL,0.5)
+		box(cx-158,y+36,316,5,NIGHT)
+		box(cx-158,y+36,316*clampf(1.0-float(remaining)/net.rescue_duration,0,1),5,TEAL)
+	elif mate:
+		panel(cx-192,y,384,42,INK)
+		txt("GIỮ F   •   Cứu "+mate.tag+"   /   6 s",cx,y+27,16,TEAL,0.5)
 
 func _draw():
 	width=size.x
@@ -376,37 +408,40 @@ func _draw():
 		return
 	if g.online and g.flight.phase!="ground":
 		draw_entry()
+		if not g.zone.expanded: draw_feed()
 		return
 	panel(30,26,237,68)
 	draw_texture_rect(logo,Rect2(39,34,52,52),false)
-	txt("KHE GIÓ" if g.survival else "RED MESA",104,57,23)
+	txt("KHE GIÓ" if g.survival else "DogG",104,57,23)
 	compass()
+	var mate=null
 	if g.survival:
 		txt("ONLINE   /   ĐỘI %d" % (g.net.side+1) if g.online else "SINH TỒN   /   ĐƠN",105,79,14,GOLD)
 		panel(30,100,237,67,NIGHT)
-		txt("F   Nhặt đồ       TAB   Kho",45,126,15)
+		txt("WASD   Bò tìm đồng đội" if g.net.down else "F   Nhặt đồ       TAB   Kho",45,126,15)
 		txt("F1   Menu        M   Bản đồ" if g.online else "F1   Trợ giúp     F6   Sân tập",45,151,15,LIGHT)
 		g.zone.draw(self)
 		if g.zone.expanded: return
 		if g.online:
 			crate_labels()
-			combat_log()
 			if g.net.victory_left>0:
 				panel(cx-241,70,482,62)
 				txt("CHIẾN THẮNG    •    %d s" % ceili(g.net.victory_left),cx,97,20,GOLD,0.5)
 				txt("TAB   Nhặt đồ từ hòm      /      ENTER   Kết quả",cx,120,15,TEAL,0.5)
-			var enemies=0
 			for peer in g.net.peers.values():
-				if not peer.friend:
-					enemies+=1
-					continue
+				if not peer.friend: continue
 				var pos=peer.position+Vector3.UP*(peer.eye_height()+0.48)
 				if peer.received and peer.visible and not g.camera.is_position_behind(pos):
 					var at=g.camera.unproject_position(pos)
-					txt("%s  •  %d HP" % [peer.tag,peer.hp],at.x,at.y,15,TEAL,0.5,true,true)
+					if peer.down:
+						txt("+  %s   •   %d m" % [peer.tag,roundi(peer.position.distance_to(g.body.position))],at.x,at.y,16,RED,0.5,true,true)
+					else: txt("%s  •  %d HP" % [peer.tag,peer.hp],at.x,at.y,15,TEAL,0.5,true,true)
 			panel(30,171,237,31,NIGHT)
 			txt("CÒN SỐNG   %d" % g.net.alive,42,192,14,TEAL)
-			txt("ĐỊCH   %d" % enemies,253,192,14,PAPER,1)
+			txt("L    Nhật ký",253,192,13,LIGHT,1)
+			if g.hp>0:
+				if g.task=="" and not g.primed and g.net.rescue_peer=="": mate=g.net.rescue_candidate()
+				draw_rescue(mate)
 	else:
 		txt("BIA BẮN TRẢ" if c.hostile else "LUYỆN TẬP",105,79,14,RED if c.hostile else GOLD)
 		panel(30,100,237,35,NIGHT)
@@ -421,13 +456,14 @@ func _draw():
 		txt("ĐIỀU KHIỂN",width-166,55,15)
 		keycap("F2",width-209,69,30,GOLD)
 		txt("TẮT BẮN TRẢ" if c.hostile else "BẬT BẮN TRẢ",width-166,86,15)
-	status()
-	crosshair(c)
+	status(mate!=null)
+	if not g.net.down and g.net.rescue_peer=="": crosshair(c)
 	if g.hp<=0:
 		box(0,0,width,height,Color("23181bcf"))
 		txt("ĐÃ GỤC",cx,cy-36,48,RED,0.5)
 		txt("KHE GIÓ    •    VÒNG %d" % (g.zone.phase+1) if g.survival else "ĐÃ HẠ %d BIA" % c.kills,cx,cy+10,19,PAPER,0.5)
 		txt("ENTER    VỀ SẢNH" if g.online else "ENTER    CHƠI LẠI",cx,cy+73,20,GOLD,0.5)
+	if g.online: combat_log()
 
 
 func drop_marker():
@@ -1084,6 +1120,3 @@ func gallery():
 	for id in ["prev","next"]:
 		draw_rect(cards[id],GOLD if cards[id].has_point(cursor) else LIGHT)
 		txt("←" if id=="prev" else "→",cards[id].get_center().x,y+652,22,INK,0.5)
-
-
-

@@ -1,0 +1,72 @@
+extends SceneTree
+
+# Offline UI checks. Run with --script tests/room_hud.gd in the editor binary.
+var g
+
+func _initialize():
+	run.call_deferred()
+
+func press(code):
+	var event=InputEventKey.new()
+	event.pressed=true
+	event.keycode=code
+	g._input(event)
+
+func snap(label):
+	await process_frame
+	if DisplayServer.get_name()=="headless": return
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("res://.tools/"+label+".png")
+
+func run():
+	change_scene_to_file("res://range.tscn")
+	await scene_changed
+	g=current_scene
+	var net=g.net
+	var menu=net.menu
+	var me={"id":"a","name":"KheGio"}
+	var slots=[]
+	slots.resize(30)
+	slots[0]=me
+	net.state={"members":[me],"id":"a","team":"ABCDEF","leader":true,"room":"654321",
+		"busy":false,"queued":false,"host":true,"slots":slots,"locked":false,"profile":null}
+	menu.refresh()
+	menu.chat_input.text="Tin nhắn đang soạn"
+	for i in 55:
+		net.receive({"op":"chat","room":"654321","id":"b","name":"Mai","text":"[b]Tin %d[/b]" % i})
+	menu.refresh()
+	assert(menu.chat_rows.size()==50 and menu.chat_input.text!="")
+	assert(menu.chat_log.get_parsed_text().contains("[b]Tin 54[/b]"))
+	net.state.room=""
+	menu.refresh()
+	net.receive({"op":"chat","room":"654321","id":"b","name":"Mai","text":"Tin đến muộn"})
+	assert(menu.chat_rows.is_empty() and not menu.chat_panel.visible and menu.chat_input.text=="")
+	assert(not menu.chat_input.has_undo())
+	print("Chat cleared on exit")
+	net.receive({"op":"start","custom":true,"id":"a","team":"ABCDEF","alive":30,"plan":[],"seed":456,
+		"rule":{"from":-510,"to":510,"wait":95,"rest":18,"move":45,"edges":[580,450,330,210,110,65,18,0]},
+		"wait":15,"flight":12,"roster":[{"side":0,"id":"a","name":"KheGio","spawn":0}]})
+	g.flight.phase="ground"
+	g.gear.visible=true
+	g.options.show_feed=true
+	for i in 23:
+		net.receive({"op":"out","alive":29-i,"id":str(i),"name":"NgườiChơi%02d" % i,
+			"by":["An","Minh","·Hoàng","KheGio"][i%4],"killer":"a" if i%4==3 else "b",
+			"weapon":["M4A1","frag","AKM","melee"][i%4],"scores":[]})
+	assert(net.feed_rows().size()==5 and net.feed_rows()[0].target=="NgườiChơi22" and net.alive==7)
+	await snap("recent24")
+	press(KEY_L)
+	assert(net.feed_open and net.feed_rows().size()==10)
+	await snap("journal24")
+	for i in 4: press(KEY_PAGEDOWN)
+	assert(net.feed_page==2 and net.feed_rows().size()==3 and net.feed_rows().back().target=="NgườiChơi00")
+	press(KEY_PAGEUP)
+	assert(net.feed_page==1)
+	press(KEY_ESCAPE)
+	assert(not net.feed_open and not g.paused and net.feed_rows().size()==5)
+	g.options.show_feed=false
+	assert(net.feed_rows().is_empty())
+	press(KEY_L)
+	assert(net.feed_page==0 and net.feed_rows().size()==10)
+	print("Recent five, full log, paging and feed setting OK")
+	quit()

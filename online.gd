@@ -1,6 +1,11 @@
 extends Node
 
 const ENDPOINT="wss://red-mesa-khe-gio.thanhdoi-it96.workers.dev/v4"
+const FEED_RECENT=5
+const FEED_PAGE_SIZE=10
+const LoginStore=preload("res://login_store.gd")
+var remember_login=true
+var save_failed=false
 var g
 var menu
 var socket
@@ -30,6 +35,14 @@ var xp=0
 var login_mode="guest"
 var password=""
 var feed=[]
+var feed_open=false
+var feed_page=0
+var down=false
+var bleed_end=0
+var rescue_peer=""
+var rescue_end=0
+var rescue_duration=0
+var pulse=0.0
 var scores=[]
 var kills=0
 var assists=0
@@ -39,6 +52,7 @@ var won=false
 var recorded=false
 var last_items=[]
 var elapsed=0.0
+var loading_match=false
 
 func endpoint():
 	if OS.has_feature("editor") and OS.get_environment("RED_MESA_LOCAL")=="1":
@@ -73,8 +87,13 @@ func connect_player(player_name,mode="guest",secret=""):
 	nickname=player_name.strip_edges()
 	if nickname=="": nickname="Guard"
 	Engine.set_meta("nickname",nickname)
-	menu.status("Đang kết nối tới Cloudflare…")
+	menu.status("Đang khôi phục phiên…" if mode=="restore" else "Đang kết nối…")
 	open_socket()
+
+func auto_login():
+	if socket or not state.is_empty() or not menu.can_play(): return
+	var saved=LoginStore.read()
+	if not saved.is_empty(): connect_player(saved[0],"restore",saved[1])
 
 func open_socket():
 	socket=WebSocketPeer.new()
@@ -89,8 +108,10 @@ func send(data):
 	if socket and socket.get_ready_state()==WebSocketPeer.STATE_OPEN:
 		socket.send_text(JSON.stringify(data))
 
-func disconnect_player():
-	send({"op":"quit"})
+func disconnect_player(logout=false):
+	if logout: LoginStore.clear()
+	send({"op":"logout" if logout else "quit"})
+	if socket: socket.poll()
 	if socket: socket.close()
 	socket=null
 	token=""
@@ -115,6 +136,8 @@ func lost():
 		expired()
 		return
 	if not reconnecting:
+		rescue_peer=""
+		rescue_end=0
 		reconnecting=true
 		deadline=Time.get_ticks_msec()+30000
 		if g.online:
@@ -128,10 +151,71 @@ func lost():
 func _exit_tree():
 	disconnect_player()
 
+func feed_pages():
+	return maxi(1,ceili(float(feed.size())/FEED_PAGE_SIZE))
+
+func feed_rows():
+	if not feed_open: return feed.slice(0,FEED_RECENT) if g.options.show_feed else []
+	var first=feed_page*FEED_PAGE_SIZE
+	return feed.slice(first,first+FEED_PAGE_SIZE)
+
+func rescue_candidate():
+	if down or victory_left>0 or g.hp<=0: return null
+	var best=null
+	var dist=2.8
+	for player in peers.values():
+		if not player.friend or not player.down or not player.received: continue
+		var gap=g.body.position.distance_to(player.position)
+		if gap>dist: continue
+		if not g.combat.ray(g.body.position+Vector3.UP*g.eye_height(),player.position+Vector3.UP*0.5,1).is_empty(): continue
+		best=player
+		dist=gap
+	return best
+
+func begin_rescue():
+	var player=rescue_candidate()
+	if not player: return false
+	g.auto_run=false
+	g.shooting=false
+	g.pressed=false
+	g.clear_aim()
+	g.burst=0
+	rescue_peer=player.peer_id
+	pulse=0.3
+	send({"op":"rescue","target":rescue_peer})
+	return true
+
+func stop_rescue():
+	if rescue_peer=="": return
+	send({"op":"cancelRescue"})
+	rescue_peer=""
+	rescue_end=0
+
+func fall(ms):
+	stop_rescue()
+	down=true
+	bleed_end=Time.get_ticks_msec()+int(ms)
+	g.cancel()
+	g.clear_aim()
+	g.primed=false
+	g.pin_out=false
+	g.released=false
+	g.shooting=false
+	g.pressed=false
+	g.auto_run=false
+	g.stance=2
+	g.ground_body.disabled=not g.prone_fits(g.yaw)
+	g.gear.pending_claims.clear()
+	g.gear.open=false
+	g.hud.clear_drag()
+	g.hud.gallery_open=false
+	g.zone.expanded=false
+	g.options.close()
+	g.pause_game(false)
+	g.hud.queue_redraw()
+
 func _physics_process(dt):
-	for row in feed.duplicate():
-		row.left-=dt
-		if row.left<=0: feed.erase(row)
+	if loading_match: return
 	if reconnecting:
 		var now=Time.get_ticks_msec()
 		g.hud.queue_redraw()
@@ -149,8 +233,11 @@ func _physics_process(dt):
 	if not hello:
 		var build=Updates.read_build()
 		if reconnecting: send({"op":"resume","token":token,"after":event_id,"build":build})
+		elif login_mode=="restore":
+			send({"op":"hello","mode":"restore","name":nickname,"ticket":password,"build":build})
+			password=""
 		else:
-			send({"op":"hello","mode":login_mode,"name":nickname,"password":password,"build":build})
+			send({"op":"hello","mode":login_mode,"name":nickname,"password":password,"build":build,"remember":remember_login})
 			password=""
 		hello=true
 	ping-=dt
@@ -162,9 +249,27 @@ func _physics_process(dt):
 		timeout=6 if reconnecting else 10
 		if packet is Dictionary:
 			if packet.has("event"): event_id=int(packet.event)
+			if packet.op=="start" and DisplayServer.get_name()!="headless":
+				loading_match=true
+				g.loading.begin("KHE GIÓ   /   "+("CUSTOM" if packet.custom else "ĐẤU THƯỜNG"))
+				g.loading.step(0.35,"Đang chuẩn bị trận đấu")
+				await RenderingServer.frame_post_draw
+				receive(packet)
+				g.loading.step(0.9,"Đang đồng bộ đội hình")
+				await RenderingServer.frame_post_draw
+				g.loading.finish()
+				loading_match=false
+				return
 			receive(packet)
 	if not socket or reconnecting or not g.online or result!="" or returning: return
 	elapsed+=dt
+	if rescue_peer!="":
+		pulse-=dt
+		if g.paused or g.moving or down or not peers.has(rescue_peer) or not peers[rescue_peer].down:
+			stop_rescue()
+		elif pulse<=0:
+			pulse=0.3
+			send({"op":"holdRescue","target":rescue_peer})
 	if victory_left>0:
 		victory_left=maxf(0,victory_left-dt)
 		if victory_left==0:
@@ -230,8 +335,16 @@ func remember(outcome):
 func receive(d):
 	var k=g.gear
 	match d.op:
-		"session": token=d.token
+		"session":
+			token=d.token
+			save_failed=false
+			if login_mode in ["login","register"]:
+				LoginStore.clear()
+				if d.has("ticket"): save_failed=not LoginStore.save(nickname,d.ticket)
+		"chat":
+			if not g.online: menu.chat_received(d)
 		"denied":
+			if login_mode=="restore" and d.get("expired",false): LoginStore.clear()
 			disconnect_player()
 			menu.refresh()
 			menu.status(d.text,true)
@@ -249,6 +362,7 @@ func receive(d):
 			if returning: send({"op":"back"})
 			elif g.online:
 				if d.has("hp"): g.hp=int(d.hp)
+				if down: bleed_end=Time.get_ticks_msec()+int(d.get("downMs",0))
 				if d.get("phase")=="ground":
 					g.body.position=vec(d.pos)
 					g.body.velocity=Vector3.ZERO
@@ -339,6 +453,36 @@ func receive(d):
 			g.combat.beam(muzzle,muzzle+muzzle.direction_to(vec(d.to))*0.7,"ffdf89")
 		"blast":
 			if peers.has(d.id): g.combat.explode(vec(d.pos),4 if d.smoke else 3,true,peers[d.id].friend or g.flight.phase!="ground")
+		"down":
+			if d.id==state.id: fall(d.ms)
+			elif peers.has(d.id):
+				var player=peers[d.id]
+				player.down=true
+				player.hp=100
+				player.prone=1
+				player.crouch=0
+				if player.friend: g.tell(player.tag+" CẦN CỨU")
+		"rescue":
+			if d.ms<=0:
+				if d.target==state.id: rescue_end=0
+				elif d.by==state.id and d.target==rescue_peer:
+					rescue_end=0
+					rescue_peer=""
+			elif d.target==state.id or (d.by==state.id and rescue_peer==d.target):
+				rescue_duration=int(d.ms)
+				rescue_end=Time.get_ticks_msec()+rescue_duration
+		"revived":
+			if d.id==state.id:
+				down=false
+				g.hp=int(d.hp)
+				rescue_end=0
+				g.change_stance(1)
+				g.combat.sound("heal")
+				g.tell("ĐÃ ĐƯỢC CỨU   •   %d HP" % g.hp)
+			elif peers.has(d.id):
+				peers[d.id].down=false
+				peers[d.id].hp=int(d.hp)
+				if peers[d.id].friend: g.tell(peers[d.id].tag+" ĐÃ ĐƯỢC CỨU")
 		"healed":
 			g.hp=int(d.hp)
 			g.kits=maxi(g.kits-1,0)
@@ -366,17 +510,20 @@ func receive(d):
 			scoreboard(d.scores)
 			g.hud.queue_redraw()
 			var reason={"frag":"Lựu đạn","zone":"Vòng bo","leave":"Rời trận","timeout":"Mất kết nối","melee":"Chảo","axe":"Rìu","crowbar":"Xà beng"}.get(d.weapon,d.weapon)
-			feed.push_front({"left":6.0,"by":d.by,"target":d.name,"reason":reason,"mine":d.killer==state.id})
-			feed.resize(mini(4,feed.size()))
+			feed.push_front({"by":d.by,"target":d.name,"reason":reason,"mine":d.killer==state.id})
+			if d.id==state.id:
+				down=false
+				rescue_end=0
 			if d.id==state.id and g.hp>0:
 				g.hp=0
 				g.die()
 			g.zone.pins.erase(d.id)
 			if peers.has(d.id):
-				g.tell(peers[d.id].tag+" ĐÃ GỤC")
 				peers[d.id].queue_free()
 				peers.erase(d.id)
 		"end":
+			rescue_peer=""
+			rescue_end=0
 			alive=int(d.alive)
 			xp=int(d.xp)
 			scoreboard(d.scores)

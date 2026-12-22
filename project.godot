@@ -1,10 +1,15 @@
 config_version=5
 
 [application]
-config/name="Red Mesa"
+config/name="DogG"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/Red Mesa"
 run/main_scene="res://range.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
-config/icon="res://sun.svg"
+config/icon="res://brand/dogg.svg"
+boot_splash/bg_color=Color(0.027, 0.09, 0.12, 1)
+boot_splash/image="res://brand/thumbnail.png"
+boot_splash/fullsize=true
 
 [autoload]
 Updates="*res://updates.gd"

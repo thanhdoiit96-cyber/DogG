@@ -222,7 +222,12 @@ func draw_map(h,r,big):
 			h.draw_colored_polygon(PackedVector2Array([to+Vector2(6,0),to+Vector2(-4,5),to+Vector2(-4,-5)]),h.GOLD)
 		for peer in g.net.peers.values():
 			if peer.friend and peer.received:
-				h.draw_circle(map_pos(Vector2(peer.position.x,peer.position.z),r),5,h.TEAL)
+				var point=map_pos(Vector2(peer.position.x,peer.position.z),r)
+				if peer.down:
+					h.draw_circle(point,8,INK)
+					h.box(point.x-6,point.y-2,12,4,h.RED)
+					h.box(point.x-2,point.y-6,4,12,h.RED)
+				else: h.draw_circle(point,5,h.TEAL)
 	var here=map_pos(player(),r)
 	var goal=map_pos(next_center,r)
 	if player().distance_to(next_center)>next_radius:

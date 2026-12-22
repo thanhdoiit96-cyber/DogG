@@ -105,7 +105,7 @@ func write_file(path,bytes):
 	return false
 
 func lobby_ready():
-	print("Red Mesa lobby ",version(read_build()))
+	print("DogG lobby ",version(read_build()))
 	if not enabled: return
 	if trial!="":
 		if write_file(CURRENT,trial.to_utf8_buffer()):

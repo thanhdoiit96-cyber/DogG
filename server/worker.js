@@ -6,8 +6,8 @@ import build from "./build.json" with {type:"json"}
 export default {
   fetch(request, env) {
     const path = new URL(request.url).pathname
-    if (path === "/health") return Response.json({game:"Red Mesa",protocol:4,build})
-    if (!["/v2","/v3","/v4"].includes(path)) return new Response("Red Mesa", {status:404})
+    if (path === "/health") return Response.json({game:"DogG",protocol:4,build})
+    if (!["/v2","/v3","/v4"].includes(path)) return new Response("DogG", {status:404})
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
       return new Response("WebSocket required", {status:426})
     if (path!=="/v4") return new Response("Update required", {status:426})
@@ -15,7 +15,7 @@ export default {
   }
 }
 
-const transient=new Set(["state","shot","blast","pong","correct"])
+const transient=new Set(["state","shot","blast","pong","correct","chat"])
 export class Arena extends DurableObject {
   accounts=new Accounts(this.ctx.storage.kv)
   lobby=new Lobby(this.accounts)
@@ -49,16 +49,19 @@ export class Arena extends DurableObject {
       c.session=s
       s.socket=c
       for (const event of s.history) if (event.event>d.after) c.send(event)
-      c.send({op:"resumed",hp:s.player.hp,phase:s.player.phase,pos:s.player.pos,
+      c.send({op:"resumed",hp:s.player.hp,downMs:Math.max(0,(s.player.down?.until||0)-Date.now()),phase:s.player.phase,pos:s.player.pos,
         elapsed:s.player.match ? (Date.now()-s.player.match.takeoff)/1000 : 0})
       return
     }
     if (d.op!=="hello" || typeof d.name!=="string" || this.sessions.size>=96) return c.close()
-    let account
-    if (d.mode==="register" || d.mode==="login") {
-      const result=await this.accounts.authenticate(d.mode,d.name,d.password,c.ip)
+    let account,ticket
+    if (d.mode==="register" || d.mode==="login" || d.mode==="restore") {
+      const restore=d.mode==="restore"
+      const result=restore ? await this.accounts.restore(d.name,d.ticket,c.ip) :
+        await this.accounts.authenticate(d.mode,d.name,d.password,c.ip)
+      if (!result.error && !restore && d.remember===true) ticket=await this.accounts.newTicket()
       if (!this.connections.has(c)) return
-      if (result.error) return c.send({op:"denied",text:result.error})
+      if (result.error) return c.send({op:"denied",text:result.error,expired:result.expired})
       account=result.key
       for (const previous of this.sessions.values()) {
         if (previous.player.account!==account) continue
@@ -69,6 +72,7 @@ export class Arena extends DurableObject {
       d.name=result.name
     }
     if (this.sessions.size>=96) return c.close()
+    if (account && d.mode!=="restore") this.accounts.remember(account,ticket)
     const s={socket:c,token:crypto.randomUUID(),seq:0,history:[]}
     c.session=s
     this.sessions.set(s.token,s)
@@ -81,7 +85,7 @@ export class Arena extends DurableObject {
       s.socket?.send(packet)
     })
     s.player.account=account
-    c.send({op:"session",token:s.token})
+    c.send({op:"session",token:s.token,ticket:ticket?.token})
     this.lobby.receive(s.player,d)
   }
 
@@ -92,8 +96,9 @@ export class Arena extends DurableObject {
       try { await this.attach(c,d) } finally { c.busy=false }
       return
     }
-    if (d.op==="quit") return this.remove(c.session)
     const player=c.session.player
+    if (d.op==="logout" && player.account) this.accounts.remember(player.account,null)
+    if (d.op==="quit" || d.op==="logout") return this.remove(c.session)
     let proof=null
     if (d.op==="create" || d.op==="enter") {
       const password=d.password??""
@@ -126,6 +131,7 @@ export class Arena extends DurableObject {
         const s=c.session
         if (s?.socket===c) {
           s.socket=null
+          this.lobby.stopRescue(s.player)
           s.expires=Date.now()+30000
         }
         try {socket.close(1000,"Closed")} catch {}

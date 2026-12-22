@@ -5,6 +5,8 @@ import {schedule,circle} from "./zone.js"
 import build from "./build.json" with {type:"json"}
 import {populate,supplyDrop,give,spend,drop,absorb,crateRows,gunFor} from "./supplies.js"
 
+const BLEED_MS=45000
+const RESCUE_MS=6000
 const WAIT=15000
 const FLIGHT=12000
 const held = new Set([...Object.keys(guns), "melee","crowbar","axe","ammo3","ammo4"])
@@ -141,6 +143,16 @@ export class Lobby {
       return this.update(p.team)
     }
     if (t.members.some(q=>q.match)) return error(p,"Chờ đồng đội trở về sảnh.")
+    if (d.op==="chat") {
+      const room=t.room
+      if (!room || !room.slots.includes(p) || typeof d.text!=="string") return
+      const text=d.text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu," ").trim()
+      if (!text || [...text].length>160) return
+      if (now<(p.nextChat||0)) return error(p,"Vui lòng chờ một chút trước khi gửi tiếp.")
+      p.nextChat=now+700
+      for (const q of room.slots) q?.send({op:"chat",room:room.key,id:p.id,name:p.name,text})
+      return
+    }
     if (d.op==="seat" && t.room) {
       const slots=t.room.slots
       if (!Number.isInteger(d.index) || d.index<0 || d.index>=30 || slots[d.index])
@@ -228,9 +240,9 @@ export class Lobby {
   }
 
   seat(m,p,side,i) {
-    Object.assign(p,{match:m,side,alive:true,phase:"waiting",crouch:0,prone:0,shots:new Map(),hp:100,
+    Object.assign(p,{match:m,side,alive:true,leftMatch:false,phase:"waiting",crouch:0,prone:0,shots:new Map(),hp:100,
       seq:0,nextShot:0,blast:0,lastState:0,pos:null,armor:{},life:{},bag:new Map([["melee",1]]),
-      items:[],healAt:0,attackers:new Map(),outsideSince:0,motion:3,
+      items:[],healAt:0,attackers:new Map(),outsideSince:0,motion:3,down:null,rescue:null,rescuer:null,
       score:{id:p.id,name:p.name,side,kills:0,assists:0,damage:0}})
     p.browsing=false
     m.alive++
@@ -266,7 +278,11 @@ export class Lobby {
 
   back(p,now) {
     const m=p.match
-    if (!m.over && p.alive) this.out(p,now,null,"leave")
+    if (!m.over && p.alive) {
+      p.leftMatch=true
+      if (p.down) this.eliminate(p,now)
+      else this.out(p,now,null,"leave")
+    }
     m.players.delete(p)
     if (!m.players.size) this.matches.delete(m)
     p.match=null
@@ -282,6 +298,11 @@ export class Lobby {
       const {phase,radius}=circle(m.rule,elapsed)
       for (const p of m.players) {
         if (!p.alive || m.over) continue
+        if (p.down && now>=p.down.until) {
+          this.eliminate(p,now)
+          continue
+        }
+        if (p.rescue && !this.canRescue(p,p.rescue.target,now)) this.stopRescue(p)
         if (p.phase==="chute" && now-p.jumpAt>45000) this.out(p,now,null,"timeout")
         if (p.phase!=="ground") continue
         if (radius>0 && Math.hypot(p.pos[0],p.pos[2])<=radius) p.outsideSince=0
@@ -327,42 +348,125 @@ export class Lobby {
       q.send({op:"crate",id:p.id,name:p.name,pos:p.pos,items})
   }
 
+  standingMate(p) {
+    return [...p.match.players].some(q=>q!==p && q.side===p.side && q.alive && !q.down)
+  }
+
+  stopRescue(p) {
+    const helper=p.rescuer||p
+    if (!helper.rescue) return
+    const target=helper.rescue.target
+    helper.rescue=null
+    target.rescuer=null
+    for (const q of [helper,target]) q.send({op:"rescue",target:target.id,by:helper.id,ms:0})
+  }
+
+  canRescue(p,q,now) {
+    if (!q?.down || !p.alive || p.down || !q.alive || q.side!==p.side ||
+        p.phase!=="ground" || !p.pos || !q.pos || now>=q.down.until ||
+        (q.rescuer && q.rescuer!==p) || distance(p.pos,q.pos)>2.8) return false
+    const r=p.rescue
+    if (r && (r.target!==q || now-r.last>950 || distance(p.pos,r.origin)>.45)) return false
+    return !blocked(eye(p),[q.pos[0],q.pos[1]+.5,q.pos[2]])
+  }
+
+  rescue(p,d,now) {
+    if (d.op==="cancelRescue") {
+      if (p.rescue) this.stopRescue(p)
+      return
+    }
+    const q=[...p.match.players].find(q=>q.id===d.target)
+    if (!this.canRescue(p,q,now)) {
+      if (p.rescue) this.stopRescue(p)
+      else if (d.op==="rescue") p.send({op:"rescue",ms:0,by:p.id,target:q?.id||""})
+      return
+    }
+    if (d.op==="rescue") {
+      if (p.rescue) return
+      q.rescuer=p
+      p.rescue={target:q,origin:p.pos,start:now,last:now}
+      p.healAt=0
+      for (const member of [p,q]) member.send({op:"rescue",by:p.id,target:q.id,ms:RESCUE_MS})
+      return
+    }
+    // Only a continuous hold can finish. A late pulse never starts another rescue.
+    if (!p.rescue) return
+    p.rescue.last=now
+    if (now-p.rescue.start>=RESCUE_MS) this.revive(q)
+  }
+
+  revive(q) {
+    this.stopRescue(q)
+    q.down=null
+    q.hp=30
+    q.attackers.clear()
+    q.motion=2
+    broadcast(q.match,{op:"revived",id:q.id,hp:q.hp})
+  }
+
   hurt(p,source,raw,head,weapon,now,from=source?.pos||p.pos) {
-    if (!p.alive || p.match.over || p.phase!=="ground") return
+    if (!p.alive || p.phase!=="ground" || p.match.over) return
     const amount=weapon==="zone"?raw:absorb(p,raw,head)
+    if (amount>0) this.stopRescue(p)
     if (source && p!==source && amount>0) {
       source.score.damage+=Math.min(p.hp,amount)
       p.attackers.set(source,now)
     }
     p.hp=Math.max(0,p.hp-amount)
     p.healAt=0
-    p.send({op:"hurt",pos:from,amount,head,hp:p.hp,life:{...p.life},armor:{...p.armor}})
-    if (!p.hp) {
-      this.crate(p)
-      this.out(p,now,p===source?null:source,weapon)
+    const killer=p===source?null:source
+    const knocked=!p.hp && !p.down && this.standingMate(p)
+    if (knocked) {
+      p.down={until:now+BLEED_MS,killer,weapon}
+      p.hp=100
+      p.motion=1
+      p.shots.clear()
+      p.crouch=0
+      p.prone=1
+      for (const [key,lock] of p.match.pending) if (lock.p===p) p.match.pending.delete(key)
     }
+    p.send({op:"hurt",pos:from,amount,head,hp:p.hp,life:{...p.life},armor:{...p.armor}})
+    if (knocked) broadcast(p.match,{op:"down",id:p.id,ms:BLEED_MS})
+    else if (!p.hp) this.eliminate(p,now,killer,weapon)
   }
 
-  out(p,now,killer,weapon) {
+  eliminate(p,now,killer=null,weapon="bleed") {
+    if (p.down?.killer?.match===p.match) {
+      killer=p.down.killer
+      weapon=p.down.weapon
+    } else if (p.down && !killer) weapon=p.down.weapon
+    this.crate(p)
+    this.out(p,now,killer,weapon)
+  }
+
+  out(p,now,killer=null,weapon="leave") {
     const m=p.match
     if (!p.alive || m.over) return
+    this.stopRescue(p)
+    p.down=null
+    p.hp=0
     p.alive=false
     m.alive--
     for (const [key,lock] of m.pending) if (lock.p===p) m.pending.delete(key)
     if (killer) {
       killer.score.kills++
       for (const [a,t] of p.attackers)
-        if (a!==killer && now-t<=15000 && a.match===m) a.score.assists++
+        if (a!==killer && a.side===killer.side && now-t<=15000 && a.match===m) a.score.assists++
     }
     broadcast(m,{op:"out",alive:m.alive,id:p.id,name:p.name,by:killer?.name||"",killer:killer?.id||"",
       weapon:gunFor(weapon)?.name||weapon,scores:m.scores})
+    if (!this.standingMate(p)) {
+      const fallen=[...m.players].find(q=>q.side===p.side && q.alive && q.down)
+      if (fallen) return this.eliminate(fallen,now)
+    }
     const sides=new Set([...m.players].filter(q=>q.alive).map(q=>q.side))
     if (sides.size>1) return
     const [winner]=sides
+    for (const q of m.players) if (q.alive && q.down) this.revive(q)
     m.over=true
     m.closeAt=now+45000
     for (const q of m.players) {
-      const xp=(!m.custom && m.airborne && q.account && (q!==p || weapon!=="leave"))
+      const xp=(!m.custom && m.airborne && q.account && !q.leftMatch)
         ? this.accounts.award(q.account,q.score,q.side===winner) : 0
       q.send({op:"end",winner,xp,alive:m.alive,scores:m.scores,seconds:Math.floor((now-m.takeoff+WAIT)/1000)})
     }
@@ -382,7 +486,7 @@ export class Lobby {
       if (now-p.lastState<(p.match.alive>=12?85:32)) return
       if (p.phase==="ground") {
         const dt=Math.min(2,(now-p.lastState)/1000)
-        const budget=Math.min(4,p.motion+dt*9.3)
+        const budget=p.down?Math.min(1.2,p.motion+dt*1.35):Math.min(4,p.motion+dt*9.3)
         const move=Math.hypot(x-p.pos[0],z-p.pos[2])
         if (move>budget || Math.abs(y-p.pos[1])>3+dt*34 || y< -8 || y>65) {
           p.lastState=now
@@ -393,11 +497,18 @@ export class Lobby {
     }
     p.lastState=now
     p.pos=d.pos
-    if (Array.isArray(d.items) && d.items.length<=40) p.items=d.items
+    const helper=p.rescuer||p
+    if (helper.rescue && !this.canRescue(helper,helper.rescue.target,now)) this.stopRescue(helper)
+    if (!p.down && Array.isArray(d.items) && d.items.length<=40) p.items=d.items
     p.crouch=Math.max(0,Math.min(1,a[2]))
     p.prone=Math.max(0,Math.min(1-p.crouch,a[3]))
     p.weapon=d.weapon
     const pose=a.slice()
+    if (p.down) {
+      p.crouch=pose[2]=0
+      p.prone=pose[3]=1
+      pose[4]=0
+    }
     pose[5]=p.hp
     relay({op:"state",pos:p.pos,pose,weapon:p.weapon,armor:{...p.armor},phase:p.phase})
   }
@@ -418,6 +529,9 @@ export class Lobby {
     const relay = payload => broadcast(m,{...payload,id:p.id},p)
     if (d.op==="state") return this.state(p,d,now,relay)
     if (p.phase!=="ground") return
+    if (p.down) return
+    if (["rescue","holdRescue","cancelRescue"].includes(d.op)) return this.rescue(p,d,now)
+    if (p.rescue) this.stopRescue(p)
     switch (d.op) {
       case "healing":
         if (p.hp<100 && p.bag.has("kits")) p.healAt=now

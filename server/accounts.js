@@ -1,4 +1,10 @@
 const encoder=new TextEncoder()
+const MONTH=30*24*60*60*1000
+
+async function fingerprint(token) {
+  const hash=await crypto.subtle.digest("SHA-256",encoder.encode(token))
+  return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("")
+}
 
 // Use the platform PBKDF2 implementation. Persist only a per-password salt and verifier.
 export async function verifier(password,salt=crypto.getRandomValues(new Uint8Array(16))) {
@@ -52,6 +58,30 @@ export class Accounts {
   profile(key) {
     const {name,xp,wins,matches}=this.storage.get(key)
     return {name,xp,wins,matches}
+  }
+
+  // One remembered device per account. Never expose the verifier in lobby packets.
+  async newTicket() {
+    const token=crypto.randomUUID()+crypto.randomUUID()
+    return {token,hash:await fingerprint(token)}
+  }
+
+  remember(key,ticket) {
+    const row=this.storage.get(key)
+    if (ticket) row.login={hash:ticket.hash,until:Date.now()+MONTH}
+    else delete row.login
+    this.storage.put(key,row)
+  }
+
+  async restore(name,token,ip) {
+    if (!this.allow("restore:"+ip,60)) return {error:"Vui lòng thử lại sau một phút."}
+    const invalid={error:"Phiên đã hết hạn. Vui lòng đăng nhập lại.",expired:true}
+    if (!/^[a-zA-Z0-9_]{3,16}$/.test(name) || typeof token!=="string" || token.length!==72) return invalid
+    const key="account:"+name.toLowerCase()
+    const hash=await fingerprint(token)
+    const row=this.storage.get(key)
+    if (!row?.login || row.login.until<=Date.now() || row.login.hash!==hash) return invalid
+    return {key,name:row.name}
   }
 
   award(key,score,won) {

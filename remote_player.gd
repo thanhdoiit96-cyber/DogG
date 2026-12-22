@@ -34,6 +34,7 @@ var friend=false
 var tag=""
 var weapon=""
 var hp=100
+var down=false
 var boxes=[]
 var received=false
 var phase="waiting"
@@ -135,4 +136,4 @@ func advance(dt):
 		boxes[1].get_child(0).shape.size=Vector3(0.58,0.98-0.27*crouch-0.51*prone,0.38+0.52*prone)
 		boxes[2].get_child(0).shape.size=Vector3(0.45,0.60-0.22*crouch-0.23*prone,0.34+0.52*prone)
 	rig.pose(self,dt)
-	if phase=="waiting": rig.gun.visible=false
+	if down or phase=="waiting": rig.gun.visible=false

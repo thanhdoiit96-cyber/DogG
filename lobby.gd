@@ -6,7 +6,10 @@ const WHITE=Color("fff7e5")
 const GRAY=Color("afc4cb")
 const INK=Color("10212c")
 const TILE=Color("263e4b")
-const ICON=preload("res://sun.svg")
+const ICON=preload("res://brand/dogg.svg")
+const WORDMARK=preload("res://brand/wordmark.svg")
+const BACKGROUND=preload("res://brand/valley.png")
+var auto_pending=true
 var g
 var net
 var page=Control.new()
@@ -23,6 +26,11 @@ var selected_room=""
 var rooms=[]
 var offset=0
 var room_panel=Control.new()
+var chat_panel=Control.new()
+var chat_room=""
+var chat_log=RichTextLabel.new()
+var chat_input
+var chat_rows=[]
 var action
 var update_panel
 var update_label
@@ -39,6 +47,8 @@ func setup(game):
 	bold.font_weight=800
 	add_child(page)
 	add_child(room_panel)
+	add_child(chat_panel)
+	setup_chat()
 	if Updates.enabled:
 		print("Update controls initialized")
 		setup_updates()
@@ -53,7 +63,7 @@ func setup_updates():
 	update_panel.add_theme_stylebox_override("panel",style(Color("0b1b26ef")))
 	add_child(update_panel)
 	update_panel.size=Vector2(378,68)
-	var title=label("RED MESA    /    v"+Updates.version(Updates.build),16,5,208,14,WHITE)
+	var title=label("DogG    /    v"+Updates.version(Updates.build),16,5,208,14,WHITE)
 	update_label=label("",16,32,208,14,MINT,false)
 	update_button=button("",224,13,140,42,update_action)
 	for control in [title,update_label,update_button]:
@@ -86,6 +96,10 @@ func update_status():
 	update_button.add_theme_stylebox_override("normal",style(Color("206451") if Updates.state in ["available","ready"] else TILE))
 
 func _process(_dt):
+	if auto_pending and can_play():
+		auto_pending=false
+		if not OS.has_feature("editor") or OS.get_environment("RED_MESA_LOCAL")=="1":
+			net.auto_login()
 	if update_panel and can_play() and net.state.is_empty() and not net.socket and not net.reconnecting and Time.get_ticks_msec()>next_check:
 		Updates.check()
 	if update_panel and update_panel.visible and Updates.state=="downloading":
@@ -100,33 +114,29 @@ func update_action():
 		_: Updates.check()
 
 func layout():
-	if update_panel: update_panel.position=Vector2(size.x-408,30)
+	if update_panel: update_panel.position=Vector2(size.x-408,size.y-98)
 	page.position=Vector2(roundf((size.x-1366)*0.5)+70,roundf((size.y-768)*0.5)+45)
+	chat_panel.position=page.position
 	room_panel.position=page.position+Vector2(509,52)
 	queue_redraw()
 
 func _draw():
 	var p=page.position
-	draw_rect(Rect2(Vector2.ZERO,size),Color("12243324"))
-	var dark=Color("061019f0")
+	preload("res://loading.gd").cover(self,BACKGROUND)
+	var dark=Color("06101988")
 	var clear=Color("06101900")
 	var left=p.x+426
-	var right=left+525
+	var right=left+315
 	draw_rect(Rect2(0,0,left,size.y),dark)
 	draw_polygon(PackedVector2Array([Vector2(left,0),Vector2(right,0),Vector2(right,size.y),Vector2(left,size.y)]),PackedColorArray([dark,clear,clear,dark]))
-	draw_texture_rect(ICON,Rect2(p+Vector2(0,3),Vector2(68,68)),false)
-	draw_string(bold,p+Vector2(83,56),"RED MESA",HORIZONTAL_ALIGNMENT_LEFT,-1,54,WHITE)
+	draw_texture_rect(ICON,Rect2(p+Vector2(0,-8),Vector2(86,86)),false)
+	draw_texture_rect(WORDMARK,Rect2(p+Vector2(98,-9),Vector2(266,90)),false)
 	draw_rect(Rect2(p+Vector2(0,96),Vector2(39,3)),GOLD)
 	draw_string(bold,p+Vector2(52,103),"KHE GIÓ     /     SINH TỒN THEO ĐỘI",HORIZONTAL_ALIGNMENT_LEFT,-1,16,GOLD)
 	draw_rect(Rect2(p+Vector2(0,124),Vector2(480,440)),Color("10212cf5"))
 	draw_rect(Rect2(p+Vector2(0,124),Vector2(5,49)),MINT)
 	draw_rect(Rect2(p+Vector2(0,590),Vector2(480,1)),Color("b7d0d453"))
 	if browsing or net.state.get("room","")!="": return
-	var x=size.x-275
-	var y=size.y-69
-	draw_rect(Rect2(x,y,237,39),Color("10212ccc"))
-	draw_circle(Vector2(x+19,y+20),4,MINT if not net.state.is_empty() else GOLD)
-	draw_string(bold,Vector2(x+33,y+25),"CLOUDFLARE   /   ONLINE" if not net.state.is_empty() else "KHE GIÓ   /   CHỢ ĐỒI",HORIZONTAL_ALIGNMENT_LEFT,-1,14,WHITE)
 
 func place(widget,x,y,w,h,pt=16,strong=true):
 	page.add_child(widget)
@@ -179,6 +189,57 @@ func status(text,warning=false):
 	message.text=text
 	message.add_theme_color_override("font_color",Color("ff9279") if warning else MINT)
 
+func setup_chat():
+	var title=label("CHAT PHÒNG",25,265,160,14,MINT)
+	title.reparent(chat_panel,false)
+	var hint=label("Chỉ hiển thị khi ở trong phòng",205,265,252,13,GRAY,false)
+	hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	hint.reparent(chat_panel,false)
+	chat_panel.add_child(chat_log)
+	chat_log.position=Vector2(25,298)
+	chat_log.size=Vector2(430,143)
+	chat_log.scroll_following=true
+	chat_log.selection_enabled=true
+	chat_log.add_theme_stylebox_override("normal",style(Color("0a1821")))
+	chat_log.add_theme_font_override("normal_font",normal)
+	chat_log.add_theme_font_override("bold_font",bold)
+	chat_log.add_theme_font_size_override("normal_font_size",15)
+	chat_log.add_theme_font_size_override("bold_font_size",15)
+	chat_log.add_theme_color_override("default_color",WHITE)
+	var send_button=button("Gửi",373,451,82,48,send_chat,true)
+	send_button.reparent(chat_panel,false)
+
+func reset_chat_input():
+	# Replace the field so Undo cannot restore text from a previous room.
+	if chat_input:
+		chat_panel.remove_child(chat_input)
+		chat_input.queue_free()
+	chat_input=field("Nhập tin nhắn rồi nhấn Enter",25,451,339,160)
+	chat_input.reparent(chat_panel,false)
+	chat_input.add_theme_font_size_override("font_size",15)
+	chat_input.text_submitted.connect(func(_text): send_chat())
+
+func send_chat():
+	var text=chat_input.text.strip_edges()
+	if text=="" or net.reconnecting or chat_room=="": return
+	net.send({"op":"chat","text":text})
+	chat_input.clear()
+	chat_input.grab_focus()
+	status("Custom không cộng XP hoặc thành tích tài khoản.")
+
+func chat_received(d):
+	if chat_room=="" or d.room!=chat_room: return
+	chat_rows.append(d)
+	if chat_rows.size()>50: chat_rows.pop_front()
+	chat_log.clear()
+	for row in chat_rows:
+		chat_log.push_color(GOLD if row.id==net.state.id else MINT)
+		chat_log.push_bold()
+		chat_log.add_text(("Bạn" if row.id==net.state.id else row.name)+"   ")
+		chat_log.pop()
+		chat_log.pop()
+		chat_log.add_text(row.text+"\n")
+
 func refresh():
 	play_buttons.clear()
 	for child in page.get_children():
@@ -186,6 +247,13 @@ func refresh():
 		child.queue_free()
 	queue_redraw()
 	var s=net.state
+	if chat_room!=s.get("room",""):
+		chat_room=s.get("room","")
+		chat_rows.clear()
+		reset_chat_input()
+		chat_log.clear()
+		chat_log.add_text("Chào mừng bạn! Hãy trao đổi để chọn đội và điểm đáp.")
+	chat_panel.visible=chat_room!=""
 	if s.is_empty() or s.room!="" or s.queued or not s.leader or s.busy:
 		browsing=false
 		creating=false
@@ -196,22 +264,20 @@ func refresh():
 	button("Lịch sử trận",166,595,156,39,func():
 		g.options.history(player_name.text if net.state.is_empty() else net.nickname))
 	label("v"+Updates.version(Updates.read_build()),349,600,124,15,GRAY)
-	play_button("Chơi đơn",0,644,156,46,g.start_play)
+	play_button("Chơi đơn",0,644,156,46,g.play_solo)
 	play_button("Sân tập",166,644,156,46,func(): g.switch_scene(true,true))
 	button("Thoát",332,644,148,46,func(): get_tree().quit())
 	if s.is_empty():
 		login_page()
 		return
 	if s.room!="":
-		label("PHÒNG CUSTOM",25,145,426,23)
-		button("MÃ PHÒNG   "+s.room+"   ⧉",25,194,430,49,func(): copy_code(s.room))
-		label("Có mật khẩu" if s.locked else "Phòng mở",25,249,430,16,GOLD)
-		label("Bấm chỗ trống bên phải để đổi đội.",25,288,430,17)
-		label("Tổ đội ban đầu được giữ khi về sảnh.",25,321,430,15,GRAY,false)
-		if s.host: play_button("BẮT ĐẦU",25,376,430,55,func(): net.send({"op":"start"}),true)
-		else: label("Chờ chủ phòng bắt đầu trận.",25,384,430,17,MINT)
-		if s.leader: button("Đóng phòng" if s.host else "Rời phòng",25,447,430,46,func(): net.send({"op":"cancel"}))
-		else: leave_button()
+		label("PHÒNG CUSTOM",25,137,240,20)
+		button("MÃ   "+s.room+"   ⧉",272,134,183,37,func(): copy_code(s.room))
+		label(("Có khóa" if s.locked else "Phòng mở")+"   •   Bấm chỗ trống bên phải để đổi đội.",25,174,435,14,GRAY,false)
+		if s.host: play_button("BẮT ĐẦU",25,211,240,44,func(): net.send({"op":"start"}),true)
+		else: label("Chờ chủ phòng bắt đầu trận.",25,217,247,15,MINT)
+		if s.leader: button("Đóng phòng" if s.host else "Rời phòng",275,211,180,44,func(): net.send({"op":"cancel"}))
+		else: button("Rời đội",275,211,180,44,leave)
 		status("Custom không cộng XP hoặc thành tích tài khoản.")
 		return
 	if browsing or creating:
@@ -246,7 +312,9 @@ func refresh():
 	else:
 		label("Đang chờ đội trưởng chọn trận.",25,329,430,18,GOLD)
 		leave_button()
-	if s.profile!=null:
+	if net.save_failed:
+		status("Đã đăng nhập. Máy này không lưu được phiên.",true)
+	elif s.profile!=null:
 		status("%s    •    %d XP    •    %d thắng / %d trận" % [s.profile.name,s.profile.xp,s.profile.wins,s.profile.matches])
 	else: status("Chơi khách   •   Đăng nhập để tích lũy XP.")
 
@@ -266,11 +334,17 @@ func login_page():
 	else:
 		secret=field("Mật khẩu  •  8–96 ký tự",25,314,430,96)
 		secret.secret=true
+		if OS.get_name()=="Windows":
+			var keep=place(CheckBox.new(),22,364,440,34,15,false)
+			keep.text="Ghi nhớ đăng nhập trên máy này trong 30 ngày"
+			keep.button_pressed=net.remember_login
+			keep.add_theme_color_override("font_color",WHITE)
+			keep.toggled.connect(func(on): net.remember_login=on)
 		player_name.text_submitted.connect(func(_value): secret.grab_focus())
 		secret.text_submitted.connect(func(_value): connect_now())
 	var titles={"guest":"VÀO SẢNH","login":"ĐĂNG NHẬP","register":"TẠO TÀI KHOẢN"}
-	action=play_button(titles[auth],25,383,430,56,connect_now,true)
-	label("Tên gồm 3–16 ký tự A–Z, 0–9 hoặc dấu gạch dưới." if auth!="guest" else "Bấm Đăng ký để lưu thành tích đấu thường.",25,456,430,15,GRAY,false)
+	action=play_button(titles[auth],25,407,430,54,connect_now,true)
+	label("Tên gồm 3–16 ký tự A–Z, 0–9 hoặc dấu gạch dưới." if auth!="guest" else "Bấm Đăng ký để lưu thành tích đấu thường.",25,473,430,15,GRAY,false)
 	status("Tối đa 10 đội   •   30 người chơi" if can_play() else "Cần xác nhận bản mới nhất trước khi chơi.",not can_play())
 
 func change_mode(mode):
@@ -338,7 +412,7 @@ func leave_button():
 
 func leave():
 	if net.state.members.size()==1:
-		net.disconnect_player()
+		net.disconnect_player(net.state.get("profile")!=null)
 		refresh()
 	else: net.send({"op":"leave"})
 

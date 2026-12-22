@@ -356,3 +356,146 @@ test("opening has time to land, circle contracts without gaps at every player co
     assert.equal(last,0)
   }
 })
+
+test("chat is limited to current room members and does not enter room snapshots",()=>{
+  const {join}=setup()
+  const host=join("Host"),mate=join("Mate"),other=join("Guest"),outside=join("Other")
+  mate.sendOp("join",{code:host.team.key})
+  host.sendOp("create")
+  const code=host.team.room.key
+  outside.sendOp("create")
+  mate.sendOp("chat",{name:"Fake",text:"  Chào\nđội!  "})
+  assert.deepEqual(host.lastOp(),{op:"chat",room:code,id:mate.id,name:mate.name,text:"Chào đội!"})
+  assert.equal(outside.lastOp().op,"lobby")
+  mate.sendOp("chat",{text:"again"})
+  assert.equal(mate.lastOp().op,"error")
+  other.sendOp("enter",{code})
+  assert.ok(!JSON.stringify(other.log).includes("Chào"))
+  other.sendOp("chat",{text:"x".repeat(161)})
+  assert.equal(host.lastOp().op,"lobby")
+  other.sendOp("cancel")
+  other.sendOp("chat",{text:"outside"})
+  assert.equal(host.lastOp().op,"lobby")
+})
+
+function squads() {
+  const {lobby,join}=setup()
+  const [a,b,c,d]=["a","b","c","d"].map(join)
+  a.sendOp("create")
+  for (const [index,q] of [b,c,d].entries()) {
+    q.sendOp("enter",{code:a.team.room.key})
+    if (q!==d) q.sendOp("seat",{index:index+1})
+  }
+  a.sendOp("start")
+  for (const p of [a,b,c,d]) land(p)
+  lobby.hurt(b,d,100,false,"melee",27000)
+  return {a,b,c,d,lobby,m:a.match}
+}
+
+test("custom seats determine rescue, no loot, attack or early revive while down",()=>{
+  const {a,b,c,d,m}=squads()
+  assert.equal(m.alive,4)
+  assert.equal(b.lastOp().op,"down")
+  assert.equal(d.score.kills,0)
+  b.sendOp("shot",{weapon:"melee",to:pose.pos,seq:1})
+  b.sendOp("claim",{key:"loot_1"})
+  assert.equal(b.shots.size+m.pending.size,0)
+  d.sendOp("rescue",{target:b.id})
+  assert.ok(!d.rescue)
+  a.sendOp("rescue",{target:b.id})
+  c.sendOp("rescue",{target:b.id})
+  assert.equal(b.rescuer,a)
+  for(let t=27500;t<33000;t+=500) a.sendOp("holdRescue",{target:b.id},t)
+  assert.ok(b.down)
+  a.sendOp("holdRescue",{target:b.id},33000)
+  assert.equal(b.hp,30)
+  assert.ok(!b.down && !a.rescue && !b.rescuer && !b.attackers.size)
+  assert.equal(b.lastOp().op,"revived")
+  assert.equal(m.alive,4)
+})
+
+test("revive blocked by distance and walls, interrupted on damage, motion or missing pulses",()=>{
+  const {lobby,a,b,d}=squads()
+  const saved=b.pos
+  a.pos=[-68,14,9]
+  b.pos=[-67,14,9]
+  const start=()=>a.sendOp("rescue",{target:b.id})
+  start()
+  assert.ok(!a.rescue)
+  b.pos=saved
+  start()
+  assert.ok(!a.rescue)
+  a.pos=saved
+  start()
+  assert.ok(a.rescue)
+  lobby.hurt(a,d,1,false,"gun0",27001)
+  assert.ok(!a.rescue && !b.rescuer)
+  start()
+  a.sendOp("state",{...pose,pos:[-61.56,14,19.86]},27200)
+  assert.ok(!a.rescue)
+  start()
+  lobby.tick(28100)
+  assert.ok(!a.rescue)
+  a.sendOp("holdRescue",{target:b.id},35000)
+  assert.ok(b.down)
+  start()
+  a.sendOp("cancelRescue")
+  assert.ok(!b.rescuer)
+})
+
+test("bleed out, finishing damage and team wipe count eliminations exactly once",()=>{
+  for(const reason of ["bleed","finish","wipe"]){
+    const {b,a,c,d,m,lobby}=squads()
+    if(reason==="bleed") lobby.tick(72000)
+    if(reason==="finish") lobby.hurt(b,d,120,false,"melee",29000)
+    if(reason==="wipe"){
+      lobby.hurt(a,d,100,false,"melee",29000)
+      assert.ok(!m.over && a.down)
+      lobby.hurt(c,d,100,false,"melee",30000)
+      assert.ok(m.over)
+      assert.equal(d.lastOp().winner,d.side)
+      assert.equal(d.log.filter(q=>q.op==="end").length,1)
+    }
+    assert.equal(b.alive,false)
+    assert.equal(d.score.kills,reason==="wipe"?3:1)
+    assert.equal(m.alive,reason==="wipe"?1:3)
+    assert.equal(d.log.filter(q=>q.op==="out"&&q.id===b.id).length,1)
+  }
+})
+
+test("winning side recovers wounded teammates",()=>{
+  const {a,b,d,m,lobby}=squads()
+  lobby.hurt(d,a,100,false,"melee",29000)
+  assert.ok(m.over && !b.down && b.alive)
+  assert.equal(b.hp,30)
+  assert.equal(b.lastOp().winner,a.side)
+})
+
+test("leaving while down cancels rescue, drops loot and preserves knock credit",()=>{
+  const {a,b,d,m}=squads()
+  a.sendOp("rescue",{target:b.id})
+  assert.equal(b.rescuer,a)
+  b.sendOp("back",{},28000)
+  assert.ok(!a.rescue && !b.rescuer && !b.match)
+  assert.equal(d.score.kills,1)
+  assert.equal(d.log.filter(e=>e.op==="crate" && e.id===b.id).length,1)
+  assert.equal(m.alive,3)
+})
+
+test("normal match wipe awards the winner once and excludes the player leaving",()=>{
+  const {join,lobby}=setup()
+  const awards=[]
+  lobby.accounts={profile:()=>({}),award:(id,score,won)=>{awards.push([id,score.kills,won]);return 0}}
+  const a=join("A"),b=join("B"),enemy=join("C")
+  a.account="A"
+  enemy.account="C"
+  b.sendOp("join",{code:a.team.key})
+  a.sendOp("queue")
+  enemy.sendOp("queue")
+  for (const p of [a,b,enemy]) land(p)
+  lobby.hurt(b,enemy,100,false,"melee",27000)
+  assert.ok(b.down)
+  a.sendOp("back",{},28000)
+  assert.deepEqual(awards,[["C",1,true]])
+  assert.equal(enemy.lastOp().alive,1)
+})
