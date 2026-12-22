@@ -25,6 +25,11 @@ var gait=0.0
 var remote=false
 var preview=false
 var parachuting=false
+var wounded=false
+var wound_time=0.0
+var drag_phase=0.0
+var transition_from=[]
+var transition_hips=Vector3.ZERO
 
 func setup(env,camera,loadout):
 	gear=loadout
@@ -122,13 +127,118 @@ func hide_payload():
 	for m in viewgun.get_children():
 		if m is MeshInstance3D and m.name.begins_with("ammo"): m.visible=false
 
+func fit_armor():
+	var chest=sk.get_bone_global_pose(2)
+	headgear.transform=sk.get_bone_global_pose(4)
+	armor.transform=chest
+	backpack.transform=chest*Transform3D(Basis.IDENTITY,Vector3(0,0.015,-0.279 if gear.armor.has("body") else -0.238))
+
 func pose(g,dt):
+	var knocked=g.down if remote else g.net.down
+	if knocked!=wounded:
+		wounded=knocked
+		wound_time=0.0
+		drag_phase=0.0
+		transition_hips=sk.get_bone_pose_position(0)
+		transition_from.clear()
+		for i in sk.get_bone_count(): transition_from.append(sk.get_bone_pose_rotation(i))
+		airborne=0.0
+		stride=0.0
+	if wounded or not transition_from.is_empty(): wound_time+=dt
 	clock+=dt
 	var vel=g.body.basis.inverse()*g.body.velocity
 	var speed=Vector2(vel.x,vel.z).length()
 	if speed>0.04:
 		direction=Vector3(-vel.x,0,-vel.z).normalized()
 	stride=move_toward(stride,clampf(speed/0.68,0,1),dt*7.5)
+	if wounded:
+		wounded_pose(g,dt,speed)
+	else:
+		normal_pose(g,dt,speed)
+	if not transition_from.is_empty():
+		var duration=0.22 if wounded else 0.27
+		var weight=smoothstep(0.0,duration,wound_time)
+		sk.set_bone_pose_position(0,transition_hips.lerp(sk.get_bone_pose_position(0),weight))
+		for i in transition_from.size():
+			sk.set_bone_pose_rotation(i,transition_from[i].slerp(sk.get_bone_pose_rotation(i),weight))
+		# Interpolating the hips and knees can arc the boots through the floor.
+		for leg in [11,14]:
+			var ankle=sk.get_bone_global_pose(leg+2)
+			var clearance=0.103+0.124*clampf(-ankle.basis.z.y,0,1)
+			if ankle.origin.y<clearance:
+				var knee=sk.get_bone_global_pose(leg+1).origin
+				ankle.origin.y=clearance
+				solve(leg,ankle.origin,knee-sk.get_bone_global_pose(leg).origin)
+				orient(leg+2,ankle.basis)
+		if weight>=1: transition_from.clear()
+		if not wounded and weight<0.8:
+			gun.visible=false
+			viewgun.visible=false
+	fit_armor()
+
+# The guard faces +Z in skeleton space. Drop onto one knee, catch the
+# fall with the hands, then shift weight between forearms as the legs drag.
+func wounded_pose(g,dt,speed):
+	gun.visible=false
+	viewgun.visible=false
+	if pin_hand: pin_hand.visible=false
+	model.visible=remote or (not g.first_person and g.camera.position.distance_to(g.body.position+Vector3.UP*g.eye_height())>=0.68)
+	headgear.visible=model.visible
+	armor.visible=model.visible
+	backpack.visible=model.visible
+
+	# A player already lying down must never pop back up to their knees.
+	var kneel=smoothstep(0.25,0.61,transition_hips.y)*(1.0-smoothstep(0.16,0.43,wound_time))
+	var impact=smoothstep(0.26,0.43,wound_time)*(1.0-smoothstep(0.43,0.72,wound_time))
+	drag_phase+=dt*minf(speed,1.15)*TAU/0.91
+	crawl=stride*smoothstep(0.34,0.64,wound_time)
+	var pull=sin(drag_phase)*crawl
+	var sway=cos(drag_phase)*crawl
+	var breath=sin(wound_time*4.3)+0.32*sin(wound_time*8.6)
+	var hips=Vector3(0.035*sway-0.024,0.306+0.022*pull-0.058*impact,-0.205+0.032*pull)
+	hips=hips.lerp(Vector3(-0.065,0.49,-0.11),kneel)
+	sk.set_bone_pose_position(0,hips)
+	sk.set_bone_pose_rotation(0,Quaternion.from_euler(Vector3(1.21-0.89*kneel,0.14*pull-0.09,0.08*sway)))
+	sk.set_bone_pose_rotation(1,Quaternion.from_euler(Vector3(0.24+0.14*impact-0.05*breath,-0.14*pull,0.06)))
+	sk.set_bone_pose_rotation(2,Quaternion.from_euler(Vector3(0.12-0.14*crawl,0.09*sway,-0.14*pull)))
+	sk.set_bone_pose_rotation(3,Quaternion.from_euler(Vector3(-0.46-0.2*crawl+0.11*breath,0.15+0.08*pull,0.1)))
+	sk.set_bone_pose_rotation(4,Quaternion(Vector3.RIGHT,-0.13+0.15*impact))
+
+	for side in [1,-1]:
+		var leg=11 if side==1 else 14
+		var arm=5 if side==1 else 8
+		# One knee tucks out to push while the injured leg trails behind.
+		var hip=sk.get_bone_global_pose(leg).origin
+		var angle=1.67-0.64*pull if side==1 else 0.26+0.15*pull
+		angle=lerpf(angle,2.73 if side==1 else 2.38,kneel)
+		var thigh=sk.get_bone_rest(leg+1).origin.length()
+		var drop=clampf(hip.y-0.095-0.055*maxf(0,sway*side),0,thigh-0.001)
+		var span=sqrt(thigh*thigh-drop*drop)
+		point_bone(leg,Vector3(side*sin(angle)*span,-drop,-cos(angle)*span))
+		var knee=sk.get_bone_global_pose(leg+1).origin
+		var boot=Vector3(side*0.225,0.225,-0.99+0.07*side*pull)
+		boot=boot.lerp(Vector3(side*0.18,0.225,-0.38),kneel)
+		solve_shin(leg,knee,boot)
+		orient(leg+2,Basis.from_euler(Vector3(1.36,side*0.18,side*0.34)))
+
+		var lift=maxf(0,side*sway)
+		var wrist=Vector3(side*0.235,0.078+lift*0.105,0.57)
+		wrist+=direction*(0.176*side*pull)
+		wrist.x+=side*lift*0.06
+		wrist=wrist.lerp(Vector3(side*0.29,0.38+0.062*side,0.49),kneel)
+		# Flare the elbows on impact so the forearms stay above the ground.
+		var brace=1.0-smoothstep(0.26,0.42,sk.get_bone_global_pose(arm).origin.y)
+		solve(arm,wrist,Vector3(side*(0.62+brace),-0.74+brace*0.92,-0.67))
+		var palm=Basis(Vector3.BACK,side*1.42)*Basis(Vector3.RIGHT,-1.18)
+		orient(arm+2,palm.slerp(Basis(Vector3.RIGHT,-0.71),kneel))
+
+func solve_shin(leg,knee,boot):
+	var length=sk.get_bone_rest(leg+2).origin.length()
+	var rise=boot.y-knee.y
+	var along=Vector3(boot.x-knee.x,0,boot.z-knee.z).normalized()
+	point_bone(leg+1,along*sqrt(length*length-rise*rise)+Vector3.UP*rise)
+
+func normal_pose(g,dt,speed):
 	var low=g.crouch
 	var flat=g.prone
 	var upright=1.0-flat-low
@@ -166,10 +276,6 @@ func pose(g,dt):
 	if throwing or g.hold_throw>0:
 		var twist=lerpf(-0.42,0.64,sweep)*(1-follow) if throwing else -0.42*g.hold_throw
 		sk.set_bone_pose_rotation(2,Quaternion.from_euler(Vector3(-0.055+0.22*sweep*(1-follow),(-0.31+twist)*(1-flat),-roll)))
-	var chest=sk.get_bone_global_pose(2)
-	headgear.transform=sk.get_bone_global_pose(4)
-	armor.transform=chest
-	backpack.transform=chest*Transform3D(Basis.IDENTITY,Vector3(0,0.015,-0.279 if gear.armor.has("body") else -0.238))
 
 	# Alternate planted and advancing legs. When prone the flexed knee goes out,
 	# keeping the shin above the ground while the opposite arm reaches forward.

@@ -1,8 +1,12 @@
-# DogG • Khe Gió 2.5.0
+# DogG • Khe Gió 2.5.1
 
 Game bắn súng low poly trên Windows 64-bit. Giải nén **DogG-Online-Windows.zip** và mở **DogG.exe**. Nếu đang ở thư mục dự án, dùng **build/DogG/DogG.exe**. Bản chơi độc lập, không cần cài Godot hay đăng nhập Cloudflare.
 
 ## Cập nhật game
+
+**Bản 2.5.1** bổ sung động tác ngã, bò khi bị thương và chuyển tư thế sau khi được cứu cho cả nhân vật của bạn và người chơi khác.
+
+Xem phiên bản đang chạy trong sảnh. Nếu bạn thay tệp game trong lúc bản 2.5.0 vẫn mở, hãy thoát hẳn game rồi mở lại **DogG.exe**. Khi cập nhật ngay trong game, số phiên bản trong thuộc tính tệp EXE có thể vẫn là 2.5.0 dù sảnh đã hiển thị 2.5.1.
 
 Từ bản 2.5.0, Red Mesa đổi tên thành **DogG**. Tài khoản, XP, cài đặt và lịch sử trên cùng máy được giữ nguyên. Bạn có thể tiếp tục mở tệp RedMesa.exe sau khi cập nhật trong game. Muốn có biểu tượng DogG ngoài Windows và ảnh khởi động mới ngay từ lúc chạy tệp, hãy dùng bản ZIP đầy đủ.
 
@@ -205,10 +209,11 @@ Quản trị viên có thể chạy các lệnh sau trong **server/** với Node
 
 Máy chủ tệp `red-mesa-updates` hoạt động độc lập với Worker trận đấu. Nó chỉ phục vụ danh sách phiên bản đã ký và gói PCK theo mã SHA-256. Tệp `update_key.pem` là khóa công khai được đóng gói trong bản Windows. Khóa ký tại `%LOCALAPPDATA%\RedMesaPublisher\release.dpapi` được Windows bảo vệ theo tài khoản phát hành. Giữ nguyên khóa và hồ sơ Windows này. Không đưa khóa riêng vào Git, gói game hay thư mục tải lên. Mất khóa sẽ cần phân phối lại bản Windows có khóa công khai mới.
 
-1. Dùng cùng tài khoản Windows và Godot 4.7.2. Tăng số nguyên trong **release.txt** cho từng lần phát hành. Ví dụ 20301 tương ứng 2.3.1. Dùng cấu hình xuất Windows hiện tại và cài Wrangler theo hướng dẫn máy chủ.
+1. Dùng cùng tài khoản Windows và Godot 4.7.2. Tăng số nguyên trong **release.txt** cho từng lần phát hành. Ví dụ 20501 tương ứng 2.5.1. Cập nhật tiêu đề README và hai trường phiên bản Windows trong **export_presets.cfg** thành phiên bản tương ứng (2.5.1.0). Chạy `npm.cmd test` trong **server/** để kiểm tra trước khi đóng gói.
 2. Từ thư mục dự án, chạy `.\tools\release.ps1 -Godot godot` để tạo và ký gói cục bộ. Có thể thay `godot` bằng đường dẫn đầy đủ đến Godot console. Kiểm tra gói trước khi đưa lên mạng.
 3. Để phát hành chính gói đã kiểm tra, trong **server/** chạy `.\node_modules\.bin\wrangler.cmd deploy --config updates.toml`. Hoặc chạy `.\tools\release.ps1 -Godot godot -Deploy` ở thư mục dự án để tạo và phát hành trong một lần. Kiểm tra [phiên bản đang phát hành](https://red-mesa-updates.thanhdoi-it96.workers.dev/latest.json). Không dùng lại số phiên bản cũ khi sửa lỗi.
-4. Xuất lại bản Windows mới nhất để cấp cho người mới. Người đang dùng bản hỗ trợ cập nhật chỉ cần vào màn hình chính.
+4. Trong **server/**, chạy `npm.cmd run deploy` để cập nhật Worker trận đấu từ cùng mã nguồn. Chạy `npm.cmd run check:live` để đối chiếu phiên bản với `/health` và bản cập nhật đã ký. Lệnh `release.ps1 -Deploy` ở bước 3 chỉ phát hành gói cập nhật.
+5. Xuất lại bản Windows mới nhất cho người mới và chép **README.md** thành **Huong-dan.txt** trong thư mục game trước khi nén ZIP. Người đang dùng bản hỗ trợ cập nhật chỉ cần vào màn hình chính.
 
 Gói tải về tối đa 24 MiB, bao gồm cảnh, mã game và tài nguyên. Cơ chế này giữ nguyên Godot, khóa xác minh, trình nạp ban đầu trong updates.gd và cấu hình khởi động trong tệp EXE. Đổi các phần đó hoặc thay đổi định dạng gói cần một bản Windows nền mới.
 

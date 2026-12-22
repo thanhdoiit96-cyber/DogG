@@ -32,6 +32,35 @@ func check(value,what):
 		push_error(what)
 	else: print("OK ",what)
 
+func verify_knockout():
+	var rig=g.rig
+	var sk=rig.sk
+	var dt=1.0/60.0
+	# Start from prone. Being knocked down should not lift the player to a kneel.
+	g.net.down=true
+	var high=0.0
+	for i in 60:
+		rig.pose(g,dt)
+		high=maxf(high,sk.get_bone_pose_position(0).y)
+	check(high<0.36 and not rig.gun.visible and not rig.viewgun.visible,"knockout from prone")
+	var knee=sk.get_bone_global_pose(12).origin
+	check(knee.z>sk.get_bone_global_pose(15).origin.z+0.25,"injured leg trails behind")
+	var velocity=g.body.velocity
+	g.body.velocity=Vector3.FORWARD*0.78
+	var reach=0.0
+	var clearance=INF
+	for i in 80:
+		rig.pose(g,dt)
+		var lead=sk.get_bone_global_pose(7).origin.z-sk.get_bone_global_pose(10).origin.z
+		reach=maxf(reach,absf(lead))
+		for joint in [6,7,9,10,12,13,15,16]:
+			clearance=minf(clearance,sk.get_bone_global_pose(joint).origin.y)
+	check(reach>0.26 and clearance>0,"wounded crawl reaches forward above ground")
+	g.body.velocity=velocity
+	g.net.down=false
+	for i in 20: rig.pose(g,dt)
+	check(not rig.wounded and rig.gun.visible and sk.get_bone_pose_position(0).y<0.2,"return to normal pose after rescue")
+
 func run(game):
 	g=game
 	seed(123)
@@ -123,6 +152,7 @@ func run(game):
 	await frames(12)
 	check(not g.crawling and g.prone>0.99 and g.capsule.height<0.65,"stop in prone")
 	await snap("flat")
+	verify_knockout()
 	mouse(2,true)
 	await frames(15)
 	await snap("flat_ads")

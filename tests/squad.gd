@@ -96,6 +96,7 @@ func run():
 				assert(g.task=="" and not g.gear.open)
 				await create_timer(0.65).timeout
 				assert(g.stance==2 and g.prone>0.9)
+				assert(g.rig.wounded and not g.rig.gun.visible and not g.rig.viewgun.visible)
 				await snap("down24")
 				while net.down: await process_frame
 				assert(g.hp==30 and net.alive==3)
@@ -104,6 +105,7 @@ func run():
 			else:
 				while not mate.down: await process_frame
 				await create_timer(0.5).timeout
+				assert(mate.rig.wounded and not mate.rig.gun.visible)
 				key(KEY_F)
 				await create_timer(0.9).timeout
 				key(KEY_F,false)
