@@ -19,6 +19,28 @@ async function get(url) {
   return response
 }
 
+// /health reports the edge Worker. The Arena serving WebSockets can still
+// be on the previous build. Omit build to get its version without joining.
+async function arenaBuild(endpoint) {
+  const socket=new WebSocket(endpoint)
+  let timer
+  try {
+    const packet=await new Promise((resolve,reject)=>{
+      timer=setTimeout(()=>reject(Error("Arena version check timed out")),12000)
+      socket.onopen=()=>socket.send(JSON.stringify({op:"hello",mode:"guest",name:"BuildCheck"}))
+      socket.onmessage=e=>resolve(e.data)
+      socket.onerror=e=>reject(e.error || Error("Arena connection failed"))
+      socket.onclose=()=>reject(Error("Arena closed before reporting its build"))
+    })
+    const reply=JSON.parse(packet)
+    assert.equal(reply.op,"upgrade","Expected the Arena to request a client update")
+    return reply.build
+  } finally {
+    clearTimeout(timer)
+    socket.close()
+  }
+}
+
 if (process.argv.includes("--live")) {
   // Follow the endpoints shipped to players, even after a domain change.
   const endpoint=read("online.gd").match(/^const ENDPOINT="(wss:\/\/[^"]+)"/m)[1]
@@ -26,6 +48,7 @@ if (process.argv.includes("--live")) {
   const health=await (await get(new URL("/health",endpoint.replace("wss:","https:")))).json()
   assert.equal("/v"+health.protocol,new URL(endpoint).pathname,"Game protocol mismatch")
   assert.equal(health.build,build,"Game server build mismatch")
+  assert.equal(await arenaBuild(endpoint),build,"WebSocket Arena build mismatch")
   const {payload,signature}=await (await get(origin+"latest.json")).json()
   assert.ok(verify("sha256",Buffer.from(payload),read("update_key.pem"),Buffer.from(signature,"base64")),
     "Invalid update signature")

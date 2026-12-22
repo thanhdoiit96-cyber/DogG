@@ -1,12 +1,14 @@
-# DogG • Khe Gió 2.5.1
+# DogG • Khe Gió 2.5.2
 
 Game bắn súng low poly trên Windows 64-bit. Giải nén **DogG-Online-Windows.zip** và mở **DogG.exe**. Nếu đang ở thư mục dự án, dùng **build/DogG/DogG.exe**. Bản chơi độc lập, không cần cài Godot hay đăng nhập Cloudflare.
 
 ## Cập nhật game
 
+**Bản 2.5.2** hiển thị đồng đội bằng chấm màu trên bản đồ nhỏ và bản đồ mở bằng **M**. Màu của mỗi người trùng với danh sách đội và ping. Khi các biểu tượng chồng lên nhau, một nét ngắn nối chấm với vị trí thật. Dấu cộng đỏ trong vòng màu cho biết ai đang cần cứu.
+
 **Bản 2.5.1** bổ sung động tác ngã, bò khi bị thương và chuyển tư thế sau khi được cứu cho cả nhân vật của bạn và người chơi khác.
 
-Xem phiên bản đang chạy trong sảnh. Nếu bạn thay tệp game trong lúc bản 2.5.0 vẫn mở, hãy thoát hẳn game rồi mở lại **DogG.exe**. Khi cập nhật ngay trong game, số phiên bản trong thuộc tính tệp EXE có thể vẫn là 2.5.0 dù sảnh đã hiển thị 2.5.1.
+Xem phiên bản đang chạy trong sảnh. Nếu bạn thay tệp game trong lúc bản cũ vẫn mở, hãy thoát hẳn game rồi mở lại **DogG.exe**. Khi cập nhật ngay trong game, số phiên bản trong thuộc tính tệp EXE có thể vẫn là phiên bản cài đặt ban đầu.
 
 Từ bản 2.5.0, Red Mesa đổi tên thành **DogG**. Tài khoản, XP, cài đặt và lịch sử trên cùng máy được giữ nguyên. Bạn có thể tiếp tục mở tệp RedMesa.exe sau khi cập nhật trong game. Muốn có biểu tượng DogG ngoài Windows và ảnh khởi động mới ngay từ lúc chạy tệp, hãy dùng bản ZIP đầy đủ.
 

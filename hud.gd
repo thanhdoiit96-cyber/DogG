@@ -260,7 +260,7 @@ func draw_entry():
 		var row=0
 		for m in f.roster:
 			if int(m.side)!=g.net.side: continue
-			draw_circle(Vector2(53,162+row*32),5,g.zone.PIN_COLORS[int(m.spawn)%3])
+			draw_circle(Vector2(53,162+row*32),5,g.zone.team_color(m.spawn))
 			txt(m.name+("   •   Bạn" if m.id==g.net.state.id else ""),69,168+row*32,16)
 			row+=1
 		txt("CÒN SỐNG    %d" % g.net.alive,48,291,15,GOLD)

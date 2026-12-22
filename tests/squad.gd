@@ -77,6 +77,13 @@ func run():
 	while net.peers.values().any(func(p): return p.phase!="ground"): await process_frame
 	await create_timer(0.6).timeout
 	print("Landed ",g.body.position)
+	var minimap=Rect2(0,0,188,188)
+	var here=g.zone.map_pos(g.zone.player(),minimap)
+	var dots=g.zone.teammate_markers(minimap,here)
+	assert(dots.size()==(0 if role==2 else 1))
+	if role!=2:
+		assert(dots[0].color==g.zone.team_color(1-role))
+		assert(dots[0].pos.distance_to(here)>=14)
 	if role==2:
 		for target in ["·KheGio","·Mai"]:
 			var peer=net.peers.values().filter(func(p):return p.tag==target)[0]

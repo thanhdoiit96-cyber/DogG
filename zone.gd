@@ -163,15 +163,18 @@ func map_input(event):
 	if g.online: g.net.send({"op":"mark","at":pos})
 	else: set_pin("solo","Bạn",pos)
 
+func team_color(spawn):
+	return PIN_COLORS[int(spawn)%PIN_COLORS.size()]
+
 func set_pin(id,tag,at):
 	if at==null:
 		pins.erase(id)
 	else:
-		var index=0
+		var color=PIN_COLORS[0]
 		if g.online:
 			for member in g.flight.roster:
-				if member.id==id: index=int(member.spawn)%3
-		pins[id]={"point":Vector2(at[0],at[1]),"tag":tag,"color":PIN_COLORS[index]}
+				if member.id==id: color=team_color(member.spawn)
+		pins[id]={"point":Vector2(at[0],at[1]),"tag":tag,"color":color}
 		g.combat.sound("ping",-15)
 	g.hud.queue_redraw()
 
@@ -192,6 +195,51 @@ func waypoints(h):
 
 func map_pos(v,r):
 	return r.get_center()+v*(r.size.x/1200.0)
+
+# At 188 px across, teammates a few metres apart share the same pixel.
+# Keep the true position as the end of a short line when icons overlap.
+func marker_position(point,bounds,occupied,size):
+	var pos=point.clamp(bounds.position,bounds.end)
+	for other in occupied:
+		var gap=size+other.size
+		if pos.distance_to(other.pos)>=gap: continue
+		var angle=(point-other.pos).angle()
+		for step in [0,1,-1,2,-2,3,-3,4,-4,5,-5,6]:
+			var candidate=other.pos+Vector2.from_angle(angle+step*PI/6.0)*(gap+0.5)
+			if not bounds.has_point(candidate): continue
+			if occupied.all(func(m): return candidate.distance_to(m.pos)>=size+m.size):
+				return candidate
+	return pos
+
+func teammate_markers(r,here):
+	var markers=[]
+	var occupied=[{"pos":here,"size":8}]
+	for member in g.flight.roster:
+		if int(member.side)!=g.net.side or member.id==g.net.state.id: continue
+		var peer=g.net.peers.get(member.id)
+		if not peer or not peer.friend or not peer.received: continue
+		var at=g.flight.plane.position if peer.phase=="plane" else peer.position
+		var point=map_pos(Vector2(at.x,at.z),r)
+		var size=9 if peer.down else 6
+		var pos=marker_position(point,r.grow(-size),occupied,size)
+		occupied.append({"pos":pos,"size":size})
+		markers.append({"point":point,"pos":pos,"color":team_color(member.spawn),"down":peer.down})
+	return markers
+
+func draw_teammates(h,r,here):
+	for marker in teammate_markers(r,here):
+		var pos=marker.pos
+		if not pos.is_equal_approx(marker.point):
+			h.draw_line(marker.point,pos,INK,3,true)
+			h.draw_line(marker.point,pos,marker.color,1.5,true)
+		if marker.down:
+			h.draw_circle(pos,9,marker.color,true,-1,true)
+			h.draw_circle(pos,7.5,INK,true,-1,true)
+			h.box(pos.x-5,pos.y-1.5,10,3,h.RED)
+			h.box(pos.x-1.5,pos.y-5,3,10,h.RED)
+		else:
+			h.draw_circle(pos,6,INK,true,-1,true)
+			h.draw_circle(pos,4.5,marker.color,true,-1,true)
 
 func draw_map(h,r,big):
 	var scale_map=r.size.x/1200.0
@@ -220,14 +268,6 @@ func draw_map(h,r,big):
 			var to=map_pos(Vector2(g.flight.route_end.x,0),r)
 			h.draw_dashed_line(from,to,h.GOLD,2,6)
 			h.draw_colored_polygon(PackedVector2Array([to+Vector2(6,0),to+Vector2(-4,5),to+Vector2(-4,-5)]),h.GOLD)
-		for peer in g.net.peers.values():
-			if peer.friend and peer.received:
-				var point=map_pos(Vector2(peer.position.x,peer.position.z),r)
-				if peer.down:
-					h.draw_circle(point,8,INK)
-					h.box(point.x-6,point.y-2,12,4,h.RED)
-					h.box(point.x-2,point.y-6,4,12,h.RED)
-				else: h.draw_circle(point,5,h.TEAL)
 	var here=map_pos(player(),r)
 	var goal=map_pos(next_center,r)
 	if player().distance_to(next_center)>next_radius:
@@ -246,13 +286,14 @@ func draw_map(h,r,big):
 		var p=map_pos(Vector2(drop.position.x,drop.position.z),r)
 		h.draw_rect(Rect2(p-Vector2(4,4),Vector2(8,8)),h.RED)
 		h.draw_rect(Rect2(p-Vector2(4,4),Vector2(8,8)),PALE,false,1)
-	var dir=Vector2(-sin(g.yaw),-cos(g.yaw))
-	h.draw_circle(here,6,INK)
-	h.draw_colored_polygon(PackedVector2Array([here+dir*11,here-dir*5+dir.orthogonal()*5,here-dir*5-dir.orthogonal()*5]),h.GOLD)
 	for pin in pins.values():
 		var pt=map_pos(pin.point,r)
 		pin_icon(h,pt,pin,8 if big else 4.5)
 		if big: h.txt(pin.tag,pt.x,pt.y+16,13,pin.color,0.5,true,true)
+	if g.online: draw_teammates(h,r,here)
+	var dir=Vector2(-sin(g.yaw),-cos(g.yaw))
+	h.draw_circle(here,6,INK)
+	h.draw_colored_polygon(PackedVector2Array([here+dir*11,here-dir*5+dir.orthogonal()*5,here-dir*5-dir.orthogonal()*5]),h.GOLD)
 	h.draw_rect(r,PALE,false,1)
 
 func draw(h):

@@ -18,6 +18,43 @@ func snap(label):
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("res://.tools/"+label+".png")
 
+func check_minimap():
+	var net=g.net
+	var zone=g.zone
+	var rect=Rect2(0,0,188,188)
+	var here=zone.map_pos(zone.player(),rect)
+	var teammates=[{"side":0,"id":"b","name":"Mai","spawn":1},{"side":0,"id":"c","name":"An","spawn":2}]
+	var enemy={"side":1,"id":"d","name":"Nam","spawn":3}
+	for member in teammates+[enemy]:
+		g.flight.roster.append(member)
+		net.add_peer(member)
+	assert(zone.teammate_markers(rect,here).is_empty())
+	for member in teammates+[enemy]:
+		net.receive({"op":"state","id":member.id,"phase":"ground","pos":[240,14,-180],
+			"pose":[0,0,0,0,0,100],"weapon":"melee"})
+	net.peers.c.position=Vector3(-300,14,180)
+	var dots=zone.teammate_markers(rect,here)
+	assert(dots.size()==2 and dots[0].color==zone.PIN_COLORS[1] and dots[1].color==zone.PIN_COLORS[2])
+	assert(dots[0].pos.is_equal_approx(zone.map_pos(Vector2(240,-180),rect)))
+	assert(dots[1].pos.is_equal_approx(zone.map_pos(Vector2(-300,180),rect)))
+	await snap("minimap-team")
+	for member in teammates: net.peers[member.id].position=g.body.position
+	dots=zone.teammate_markers(rect,here)
+	assert(dots[0].pos.distance_to(dots[1].pos)>=12)
+	for dot in dots: assert(dot.pos.distance_to(here)>=14 and dot.point.is_equal_approx(here))
+	net.receive({"op":"down","id":"b","ms":45000})
+	dots=zone.teammate_markers(rect,here)
+	assert(dots[0].down and not dots[1].down and dots[0].pos.distance_to(dots[1].pos)>=15)
+	await snap("minimap-rescue")
+	net.receive({"op":"revived","id":"b","hp":30})
+	assert(not zone.teammate_markers(rect,here)[0].down)
+	for member in teammates+[enemy]:
+		net.receive({"op":"out","id":member.id,"name":member.name,"alive":30,"scores":[],
+			"weapon":"leave","by":"","killer":""})
+	assert(zone.teammate_markers(rect,here).is_empty())
+	net.feed.clear()
+	print("Minimap colors, positions, overlap, rescue, removal and enemy filtering OK")
+
 func run():
 	change_scene_to_file("res://range.tscn")
 	await scene_changed
@@ -48,6 +85,7 @@ func run():
 		"wait":15,"flight":12,"roster":[{"side":0,"id":"a","name":"KheGio","spawn":0}]})
 	g.flight.phase="ground"
 	g.gear.visible=true
+	await check_minimap()
 	g.options.show_feed=true
 	for i in 23:
 		net.receive({"op":"out","alive":29-i,"id":str(i),"name":"NgườiChơi%02d" % i,
