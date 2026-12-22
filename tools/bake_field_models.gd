@@ -23,20 +23,23 @@ func _init():
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	var models=JSON.parse_string(FileAccess.get_file_as_string(SOURCE+"red_mesa_selection.json")).models
 	var files={}
+	var selected=0
+	var melee_only="--melee" in OS.get_cmdline_user_args()
 	for entry in models:
 		var name=entry.file.get_file().get_basename()
 		if name=="Scope" and "Quaternius" in entry.file: name+="_Quaternius"
 		files[name]=entry
 	for id in Kit.VARIANTS:
 		for i in Kit.VARIANTS[id].size():
+			if melee_only and (id!="melee" or i==0): continue
 			var name=Kit.VARIANTS[id][i]
 			var entry=files[name]
 			if entry.slot!=null:
 				assert(entry.slot=={"gun0":"carbine"}.get(id,id) and i==0)
 			bake(id,i,entry.file)
-			files.erase(name)
-	print("Baked ",saved," meshes for ",models.size()," picks")
-	quit(0 if files.is_empty() and saved==models.size()+3 else 1)
+			selected+=1
+	print("Baked ",saved," meshes for ",selected," picks")
+	quit(0 if saved==selected+(0 if melee_only else 3) else 1)
 
 func fitting(id,i,path,b):
 	if "/Red_Mesa/" in path:
@@ -52,14 +55,14 @@ func fitting(id,i,path,b):
 	var pivot=box.get_center()
 	var offset=Vector3.ZERO
 	if id in PROFILES:
-		var p=PROFILES[id][i]
+		var p=PROFILES[id][Kit.SUFFIX[id][i]]
 		factor=p[0]/box.size.z
 		pivot.z=box.position.z+box.size.z*p[1]
 		pivot.y=box.position.y+box.size.y*p[2]
 		pivot.x=0
 		offset.y=0.066
 	elif id=="melee":
-		factor=[0.47,0.40,0.78,0.86][i]/box.size.y
+		factor=[0.47,0.67,0.57][i]/box.size.y
 		pivot.y=box.position.y+0.115/factor
 	else:
 		var span=SIZES[id]

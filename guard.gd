@@ -19,7 +19,12 @@ var backpack=Node3D.new()
 var gear
 var gun_parts=[]
 var view_parts=[]
+var sight_height=0.0
+var pin_hand: Node3D
 var gait=0.0
+var remote=false
+var preview=false
+var parachuting=false
 
 func setup(env,camera,loadout):
 	gear=loadout
@@ -32,7 +37,6 @@ func setup(env,camera,loadout):
 	add_child(gun)
 	camera.add_child(viewgun)
 	sk=model.get_node("Guard/Skeleton3D")
-	equip(0)
 
 func refresh():
 	for root in [headgear,armor,backpack]:
@@ -53,6 +57,14 @@ func refresh():
 func equip(slot):
 	if selected==slot: return
 	selected=slot
+	if is_instance_valid(pin_hand): pin_hand.queue_free()
+	pin_hand=null
+	if slot==3:
+		pin_hand=Node3D.new()
+		pin_hand.visible=false
+		viewgun.get_parent().add_child(pin_hand)
+		world.part(pin_hand,Vector3.ZERO,Vector3(0.092,0.081,0.11),"cf9067",7)
+		world.part(pin_hand,Vector3(-0.12,-0.105,0.08),Vector3(0.109,0.36,0.112),"dfdfdf",7,Vector3(-0.65,0,-0.85))
 	for root in [gun,viewgun]:
 		for c in root.get_children():
 			root.remove_child(c)
@@ -63,7 +75,10 @@ func equip(slot):
 			if slot<2:
 				world.part(root,Vector3(0.027,-0.004,0.31),Vector3(0.088,0.088,0.12),"cf9067",7)
 				world.part(root,Vector3(0.137,-0.147,0.256),Vector3(0.107,0.34,0.11),"dfdfdf",7,Vector3(0.39,0,0.7))
-		var tip=gear.models.assemble(root,slot,gear.mounts[slot] if slot<3 else {})
+		var item=gear.guns[slot] if slot<3 else ""
+		var tip=gear.models.assemble(root,gear.family(slot),gear.mounts[slot] if slot<3 else {},item)
+		if root==viewgun and slot<3:
+			sight_height=root.get_node(item).get_aabb().end.y
 		var bounds=[]
 		for part in root.get_children():
 			bounds.append([part.transform,part.get_aabb()])
@@ -102,6 +117,11 @@ func bottom_of(parts,pose_transform):
 		lowest=minf(lowest,bounds.position.y)
 	return lowest
 
+func hide_payload():
+	gun.visible=false
+	for m in viewgun.get_children():
+		if m is MeshInstance3D and m.name.begins_with("ammo"): m.visible=false
+
 func pose(g,dt):
 	clock+=dt
 	var vel=g.body.basis.inverse()*g.body.velocity
@@ -116,7 +136,7 @@ func pose(g,dt):
 	var bend=g.lean
 	var pitch=maxf(g.pitch+g.kick,lerpf(-1.06,-0.22,flat))
 	var sprint=g.sprint_blend
-	var jumping=g.task=="vault" or not g.body.is_on_floor()
+	var jumping=not preview and (absf(g.body.velocity.y)>2 if remote else g.task=="vault" or not g.body.is_on_floor())
 	airborne=move_toward(airborne,1 if jumping else 0,dt*10)
 	var rate=lerpf(5.5+speed*1.25,4.8+speed*1.4,flat)
 	gait+=dt*rate*stride
@@ -128,13 +148,24 @@ func pose(g,dt):
 	hips.y+=breath+lerpf(0.018,0.009,flat)*pulse-0.049*stride*upright
 	hips.z+=0.031*pulse*flat
 	sk.set_bone_pose_position(0,hips)
+	var slash=g.action_fraction() if g.task=="melee" else 0.0
+	var sweep_angle=(smoothstep(0.0,0.26,slash)-2.0*smoothstep(0.26,0.72,slash)+smoothstep(0.72,1.0,slash))
+	var extension=sin(slash*PI)
 	var roll=wave*flat*0.14
 	sk.set_bone_pose_rotation(0,Quaternion.from_euler(Vector3(0.12*low+1.49*flat,0.11*wave+roll,roll)))
 	var forward=0.10*upright+0.29*low-0.25*flat+sprint*0.23
-	sk.set_bone_pose_rotation(1,Quaternion.from_euler(Vector3(forward-pitch*(0.23-0.14*flat),-0.10*wave,bend*0.51)))
+	sk.set_bone_pose_rotation(1,Quaternion.from_euler(Vector3(forward-pitch*(0.23-0.14*flat),-0.10*wave-0.52*sweep_angle,bend*0.51)))
 	sk.set_bone_pose_rotation(2,Quaternion.from_euler(Vector3(-0.055,-0.31*(1-flat),-roll)))
 	sk.set_bone_pose_rotation(3,Quaternion.from_euler(Vector3(-0.13-0.86*flat-pitch*0.44-0.20*low,0.3*(1-flat),-bend*0.23)))
 	sk.set_bone_pose_rotation(4,Quaternion(Vector3.RIGHT,-0.19*flat))
+	var throwing=g.task=="throw"
+	var toss_phase=g.action_fraction() if throwing else 0.0
+	var sweep=smoothstep(0.02,0.46,toss_phase)
+	var follow=smoothstep(0.43,1.0,toss_phase)
+	var pull=sin(PI*clampf(g.cooking/0.3,0,1)) if g.pin_out and g.primed else 0.0
+	if throwing or g.hold_throw>0:
+		var twist=lerpf(-0.42,0.64,sweep)*(1-follow) if throwing else -0.42*g.hold_throw
+		sk.set_bone_pose_rotation(2,Quaternion.from_euler(Vector3(-0.055+0.22*sweep*(1-follow),(-0.31+twist)*(1-flat),-roll)))
 	var chest=sk.get_bone_global_pose(2)
 	headgear.transform=sk.get_bone_global_pose(4)
 	armor.transform=chest
@@ -158,17 +189,34 @@ func pose(g,dt):
 		solve(i,foot,Vector3(side*(0.17+low*0.25+flat),-0.38*flat,1.0-flat))
 		orient(i+2,Basis.from_euler(Vector3(0.43*swing_phase+flat*1.38+airborne*0.29,side*0.12,side*flat*0.67)))
 
+	if parachuting:
+		for j in [5,8]:
+			var side=1 if j==5 else -1
+			solve(j,Vector3(0.41*side,1.83,0.08),Vector3(0.9*side,0.18,-0.25))
+		gun.visible=false
+		viewgun.visible=false
+		model.visible=true
+		return
 	var shoulder=sk.get_bone_global_pose(8).origin
 	var action=sin(g.action_fraction()*PI)
-	var reload_pose=action if g.task in ["reload","heal","switch"] else 0.0
-	var swing=action if g.task in ["melee","throw"] else 0.0
+	var reload_pose=action if g.task in ["reload","heal","drink","switch"] else 0.0
 	var down=(sprint*0.65+reload_pose*0.83)*(1-0.81*flat)+g.hold_throw*0.5
-	var pivot=Basis.from_euler(Vector3(-pitch+down-g.kick*1.8,-0.55*reload_pose+swing*0.6,-reload_pose*0.55+bend*0.13))
-	var right=shoulder+pivot*Vector3(0.03,-0.13+0.135*ads,0.291-g.kick*0.4+0.2*swing)
+	var pivot=Basis.from_euler(Vector3(-pitch+down-g.kick*1.8,-0.55*reload_pose,-reload_pose*0.55+bend*0.13))
+	var right=shoulder+pivot*Vector3(0.03,-0.13+0.135*ads,0.291-g.kick*0.4)
 	right+=Vector3(-0.025,0.052+0.03*absf(wave),0.012-wave*0.07)*flat
-	if g.hold_throw>0:
-		right=right.lerp(shoulder+Vector3(-0.2,0.23,-0.13),g.hold_throw)
-	if selected>=3: right.y-=0.11*(1-g.hold_throw)
+	if selected>=3: right.y-=0.11
+	if g.task=="melee":
+		var arc=-1.16*sweep_angle
+		var reach=Basis(Vector3.UP,arc)*Vector3(0,0,0.56)
+		right=right.lerp(shoulder+reach+Vector3(0,0.14*sweep_angle-0.08,0),extension)
+		pivot=Basis(Vector3.UP,arc)*Basis(Vector3.RIGHT,extension*1.29-pitch)*Basis(Vector3.BACK,extension*0.63)
+	var ready=shoulder+Vector3(-0.18,0.22,-0.18+0.18*flat)
+	var pin=shoulder+Vector3(0.13,0.016,0.31)
+	if throwing:
+		var arc=Vector3(-0.19+0.27*sweep,0.22+0.24*sin(PI*sweep)-0.31*sweep,-0.18+0.69*sweep)
+		right=(shoulder+arc).lerp(right,follow)
+	elif g.hold_throw>0:
+		right=right.lerp(ready.lerp(pin,pull),g.hold_throw)
 	# Solve clearance for the full kit before placing either wrist.
 	var bottom=bottom_of(gun_parts,Transform3D(pivot,Vector3.ZERO))
 	right.y=maxf(right.y,0.035-bottom)
@@ -177,7 +225,11 @@ func pose(g,dt):
 	solve(8,grip,Vector3(-0.51-flat*0.21,-1,-0.16))
 	var support=right+pivot*Vector3(0.066,0.031,0.226 if selected<2 else 0.012)
 	var left_shoulder=sk.get_bone_global_pose(5).origin
-	if selected>=3: support=left_shoulder+Vector3(0.07,-0.255,0.34)
+	if selected>=3:
+		support=left_shoulder+Vector3(0.07,-0.255,0.34)
+		var point=left_shoulder+Vector3(-0.05,0.01,0.52)
+		support=support.lerp(point,(1-sweep) if throwing else g.hold_throw)
+		support=support.lerp(pin+Vector3(0.045,0.05,0.02),pull)
 	support.y-=0.18*reload_pose
 	var reach=left_shoulder+Vector3(0.043+0.053*wave,0,0.28+0.165*wave)
 	reach.y=0.102+maxf(0,cos(gait))*0.092
@@ -187,19 +239,51 @@ func pose(g,dt):
 	solve(5,support,Vector3(0.49+flat,-1,0))
 	orient(7,Basis(Vector3.RIGHT,-0.44-plant*0.7))
 	orient(10,Basis(Vector3.RIGHT,clampf(-pitch,-0.6,0.6)))
+	if remote:
+		gun.visible=true
+		return
 	var close=g.camera.position.distance_to(g.body.position+Vector3.UP*g.eye_height())<0.68
-	var scoped=ads>0.94 and (gear.has("2x",selected) or gear.has("4x",selected) or gear.has("6x",selected))
-	model.visible=not g.first_person and not close and not scoped
-	gun.visible=model.visible and g.task not in ["heal","throw"]
+	var sight=g.sight_blend
+	model.visible=not g.first_person and not close and sight<0.65
+	gun.visible=model.visible and g.task not in ["heal","drink"] and not (throwing and g.released)
 	headgear.visible=model.visible
 	armor.visible=model.visible
 	backpack.visible=model.visible and ads<0.7
-	viewgun.visible=not model.visible and g.task not in ["heal","throw"] and not scoped
+	viewgun.visible=not model.visible and g.task not in ["heal","drink"]
+	if selected in [3,4] and not throwing:
+		for m in viewgun.get_children():
+			if m is MeshInstance3D and m.name.begins_with("ammo"): m.visible=true
 	# Uniform scaling around the eye keeps the projected silhouette unchanged.
 	var factor=lerpf(0.87,0.44,flat)
 	viewgun.scale=Vector3.ONE*factor
-	viewgun.position=Vector3(0.22-ads*0.22,-0.24+0.072*ads-down*0.19+0.04*swing,-0.48+g.kick-0.27*swing)*factor
-	viewgun.rotation=Vector3(-down+g.kick+swing,PI+0.25*swing,0)
+	viewgun.position=Vector3(0.22-ads*0.22,-0.24+0.072*ads-down*0.19,-0.48+g.kick)*factor
+	viewgun.rotation=Vector3(-down+g.kick,PI,0)
+	if g.task=="melee":
+		viewgun.position+=Vector3(0.45*sweep_angle-0.18*extension,0.14*sweep_angle,-0.05*extension)*factor
+		viewgun.rotation=Vector3(1.1*extension,PI-1.25*sweep_angle,0.56*extension)
+	if selected<3:
+		# Render the reticle on the optical axis while keeping the receiver below it.
+		var optic=gear.mounts[selected].get("optic","")
+		if optic!="":
+			var glass=viewgun.get_node_or_null(gear.models.current(optic))
+			if glass: glass.visible=sight<0.5
+		var depth=0.34+0.26*sight
+		var clearance=depth*tan(deg_to_rad(g.camera.fov*0.5))*(0.56 if optic in ["2x","4x","6x"] else 0.36)
+		var aligned=Vector3(0,-sight_height-clearance,-depth+g.kick*0.22)
+		viewgun.position=viewgun.position.lerp(aligned*factor,sight)
+		viewgun.rotation.x*=1.0-0.86*sight
+	elif selected in [3,4]:
+		var lifted=Vector3(0.25,-0.035,-0.43).lerp(Vector3(0.055,-0.12,-0.45),pull)
+		if throwing:
+			var hand=lifted.lerp(Vector3(0.11,-0.14,-0.68),sweep)
+			hand.y+=0.12*sin(sweep*PI)
+			viewgun.position=(hand.lerp(Vector3(0.24,-0.47,-0.42),follow))*factor
+			viewgun.rotation.x=0.55-1.1*sweep
+		else: viewgun.position=viewgun.position.lerp(lifted*factor,g.hold_throw)
+	if pin_hand:
+		pin_hand.visible=viewgun.visible and pull>0.02
+		pin_hand.scale=Vector3.ONE*factor
+		pin_hand.position=Vector3(-0.34,-0.38,-0.36).lerp(Vector3(-0.008,-0.07,-0.428),pull)*factor
 	if viewgun.visible:
 		var lowest=bottom_of(view_parts,viewgun.global_transform)
 		viewgun.global_position.y+=maxf(0,g.body.position.y+0.022-lowest)

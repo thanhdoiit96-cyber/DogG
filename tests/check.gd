@@ -35,6 +35,16 @@ func check(value,what):
 func run(game):
 	g=game
 	seed(123)
+	if "--valley" in OS.get_cmdline_user_args():
+		await verify_valley()
+		print("VALLEY errors=",errors)
+		get_tree().quit(errors)
+		return
+	if "--range" in OS.get_cmdline_user_args():
+		await verify_range()
+		print("RANGE errors=",errors)
+		get_tree().quit(errors)
+		return
 	if "--models" in OS.get_cmdline_user_args():
 		await verify_models()
 		print("MODELS errors=",errors)
@@ -212,6 +222,8 @@ func run(game):
 	await snap("grenade")
 	mouse(1,false)
 	await frames(3)
+	check(g.combat.grenades.is_empty() and g.task=="throw","throw windup before release")
+	await frames(12)
 	check(g.combat.grenades.size()==1,"grenade thrown")
 	await frames(36)
 	tap(KEY_G)
@@ -270,8 +282,12 @@ func run(game):
 	g.body.position=Vector3(0.63,0,-9.6)
 	await frames(6)
 	tap(KEY_M)
-	await frames(3)
+	await frames(4)
+	check(g.combat.kills==0 and g.rig.selected==5,"windup with melee model")
+	await frames(18)
 	check(g.combat.kills==1,"melee")
+	await frames(18)
+	check(g.rig.selected==g.slot,"restore after quick slash")
 	g.reset()
 	g.free_yaw=PI*0.53
 	key(KEY_ALT)
@@ -318,13 +334,15 @@ func verify_models():
 			if id in kit.HELD:
 				kit.choices[id]=i
 				g.slot=kit.HELD.find(id)
+				if g.slot<3: k.guns[g.slot]=name
 				g.rig.selected=-1
 				g.rig.equip(g.slot)
 				for root in [g.rig.gun,g.rig.viewgun]:
 					check(root.get_node(name).mesh==mesh,"equipped "+name)
 			count+=1
-	check(count==70,"selection count")
+	check(count==63,"selection count")
 	kit.choices.clear()
+	k.guns=["gun0","gun1","gun2"]
 	g.reset()
 	await frames(6)
 	tap(KEY_F3)
@@ -341,7 +359,8 @@ func verify_models():
 			event.pressed=true
 			g._input(event)
 			var pair=g.hud.entries[i*15]
-			check(kit.choices.get(pair[0])==pair[1],"page "+str(i))
+			var changed=kit.key(pair[0],pair[1]) in k.guns if pair[0] in kit.SUFFIX else kit.choices.get(pair[0])==pair[1]
+			check(changed,"page "+str(i))
 			tap(KEY_RIGHT)
 			await frames(4)
 		check(g.hud.page==0,"gallery wraps")
@@ -349,6 +368,7 @@ func verify_models():
 	await frames(3)
 	check(not g.paused and not g.hud.gallery_open,"gallery closes")
 	kit.choices.clear()
+	k.guns=["gun0","gun1","gun2"]
 	g.reset()
 	await frames(4)
 	g.first_person=true
@@ -402,17 +422,20 @@ func reveal(id):
 
 func click_item(id):
 	if DisplayServer.get_name()=="headless":
-		g.gear.use_item(id)
+		if id=="drink":
+			g.gear.toggle()
+			g.drink_energy()
+		else: g.gear.use_item(id)
 		return
 	await reveal(id)
 	var event=InputEventMouseButton.new()
 	event.button_index=MOUSE_BUTTON_LEFT
 	event.position=g.hud.buttons[id].get_center()
 	event.pressed=true
-	Input.parse_input_event(event)
+	g._input(event)
 	await frames(2)
 	event.pressed=false
-	Input.parse_input_event(event)
+	g._input(event)
 	await frames(2)
 
 func verify_gear():
@@ -422,14 +445,14 @@ func verify_gear():
 	await frames(5)
 	check(g.gear.open and g.paused,"gear opens")
 	await click_item("heavy")
-	check(g.gear.bag.has("heavy") and g.gear.armor.is_empty(),"pick up")
-	await click_item("heavy")
+	check(g.gear.bag.has("heavy") and g.gear.loose().is_empty(),"wear on pickup")
 	check(g.gear.armor.get("head")=="heavy","wear helmet")
 	await click_item("heavy")
 	check(not g.gear.armor.has("head"),"take off helmet")
-	for item in g.gear.nearby(): await click_item(item)
-	check(g.gear.bag.size()==16 and g.gear.armor.get("pack")=="pack1","individual rack pickups")
-	for id in ["heavy","plate","4x","silencer","grip","large","stock"]:
+	for item in g.gear.nearby():
+		if item not in ["helm","vest"]: await click_item(item)
+	check(g.gear.bag.size()==14 and g.gear.armor.get("pack")=="pack1","individual rack pickups")
+	for id in ["4x","silencer","grip","large","stock"]:
 		await click_item(id)
 	check(g.gear.armor.size()==3 and g.gear.mounts[0].size()==5,"equipped")
 	check(g.gear.capacity(0)==40,"extended magazine")
@@ -461,6 +484,8 @@ func verify_gear():
 	g.gear.pickup("plate")
 	g.gear.use_item("vest")
 	mouse(2,true)
+	await frames(2)
+	mouse(2,false)
 	await frames(26)
 	check(g.camera.fov<20,"4x zoom")
 	await snap("optic")
@@ -562,7 +587,7 @@ func verify_loot():
 	await snap("nearby")
 	var ui=g.hud
 	check(ui.targets[0].end.y<ui.targets[1].position.y and ui.targets[1].end.y<ui.targets[2].position.y,"primary guns above sidearm")
-	check(ui.targets.bag.end.x<ui.targets[0].position.x and ui.targets.ground.position.x>ui.targets[0].end.x,"bag left, loot right")
+	check(ui.targets.bag.end.x<ui.targets[0].position.x and ui.targets.ground.end.x<ui.targets.bag.position.x,"loot then backpack then weapons")
 	check(ui.buttons.has("ammo0") and ui.stock_count("ammo0")==150 and ui.stock_count("ammo1")==42 and ui.stock_count("ammo2")==48,"three reserve rows")
 	check(ui.buttons.has("kits") and ui.stock_count("kits")==g.kits and not ui.buttons.has("items") and not ui.buttons.has("collect"),"one list, no collect button")
 	var outside=Vector2(6,ui.targets.bag.get_center().y)
@@ -585,11 +610,12 @@ func verify_loot():
 	await drag_item("helm",ui.targets.discard.get_center())
 	check(k.ground.has("helm") and k.bag.is_empty(),"explicit discard zone")
 	for id in k.ITEMS.keys()+k.RESERVES+["gun0","gun1","gun2"]:
-		var path="res://thumbs/"+{"rounds":"ammo0","kits":"aid"}.get(id,id)+".png"
+		var path=ui.thumbnail_path({"rounds":"ammo0","kits":"aid","ammo5":"ammo0","ammo6":"ammo1"}.get(id,id))
 		check(ResourceLoader.exists(path),"thumbnail "+id)
 	check(k.limit_space()==18,"base capacity")
 	k.pickup("plate")
-	check(not k.pickup("heavy") and "heavy" in k.nearby(),"reject overfill without loss")
+	check(k.pickup("vest") and "plate" in k.ground and not k.bag.has("plate"),"vest replaces plate without storing spare")
+	k.pickup("plate")
 	k.detach("plate",true)
 	check(k.ground.has("plate") and not k.bag.has("plate"),"drop into world")
 	k.pickup("plate")
@@ -597,7 +623,8 @@ func verify_loot():
 	await drag_item("pack1",g.hud.targets.wear.get_center())
 	check(k.limit_space()==72 and k.armor.pack=="pack1","drag pack onto guard")
 	await drag_item("heavy",g.hud.targets.bag.get_center())
-	check(k.bag.has("heavy") and k.owner("heavy")==-1,"drag into bag")
+	check(k.bag.has("heavy") and k.owner("heavy")==3,"drag helmet into bag equips it")
+	await drag_item("vest",g.hud.targets.wear.get_center())
 	await drag_item("plate",g.hud.targets.wear.get_center())
 	check(k.armor.body=="plate","drag armor")
 	await drag_item("4x",g.hud.targets[1].get_center())
@@ -624,7 +651,8 @@ func verify_loot():
 	await snap("weapon_stats")
 	check(k.compare("2x","4x",0)[0].slice(1,3)==[4,2],"compare optics")
 	check(k.compare("titan","plate",0)[0].slice(1,3)==[46,60],"compare damage reduction")
-	for item in k.nearby(): await click_item(item)
+	for item in k.nearby():
+		if not k.wearable(item): await click_item(item)
 	check(not k.detach("pack1") and k.armor.pack=="pack1","block overloaded pack removal")
 	tap(KEY_TAB)
 	await frames(4)
@@ -632,7 +660,7 @@ func verify_loot():
 	await frames(3)
 	tap(KEY_F)
 	await frames(6)
-	check(k.armor.pack=="pack2" and k.limit_space()==96 and k.owner("pack1")==-1,"ground pack upgrade")
+	check(k.armor.pack=="pack2" and k.limit_space()==96 and "pack1" in k.ground and not k.bag.has("pack1"),"ground pack upgrade")
 	flight.timer=0
 	await frames(5)
 	check(flight.phase=="falling" and flight.stock.is_empty(),"airborne unavailable")
@@ -654,7 +682,7 @@ func verify_loot():
 	await point_at(g.hud.buttons.titan.get_center())
 	check(ui.buttons.has("rounds") and ui.stock_count("rounds")==60,"ammo bundle visible")
 	await snap("treasure")
-	await drag_item("heavy",ui.targets.wear.get_center())
+	check(k.armor.head=="heavy","helmet kept on travel")
 	await drag_item("silencer",ui.targets[0].get_center())
 	await drag_item("large",ui.targets[0].get_center())
 	await drag_item("dot",ui.targets[2].get_center())
@@ -669,7 +697,7 @@ func verify_loot():
 	await drag_item("6x",g.hud.targets[0].get_center())
 	check(k.armor.pack=="pack3" and k.limit_space()==128 and k.has("6x",0) and k.owner("4x")==-1,"rare gear swap")
 	await click_item("titan")
-	check(flight.stock.size()==2 and k.bag.has("titan"),"one crate pickup")
+	check(flight.stock.size()==2 and k.armor.body=="titan" and k.ground.has("plate") and "plate" not in k.bag,"one crate pickup swaps armor")
 	await click_item("rounds")
 	await click_item("rounds")
 	check(g.reserve[0]==210 and not k.bag.has("rounds"),"open ammo pack through UI")
@@ -691,3 +719,417 @@ func verify_loot():
 	g.reset()
 	await frames(5)
 	check(k.limit_space()==18 and k.bag.is_empty() and k.ground.size()==1 and k.rack.size()==16,"reset restores unique stock")
+
+func verify_range():
+	await frames(6)
+	var kit=g.gear
+	for slot in 3:
+		var id=kit.models.HELD[slot]
+		for i in kit.models.VARIANTS[id].size():
+			kit.change_model(id,i)
+			var p=g.profile(slot)
+			check(p.rpm>0 and p.damage[0]>p.damage[1] and p.damage[1]>p.damage[2] and p.vertical>0 and p.horizontal>0 and p.caliber!="","profile "+p.name)
+			check(g.ammo[slot]==p.capacity,"active capacity "+p.name)
+		kit.change_model(id,0)
+	check(g.reserve==g.RESERVE,"changing guns conserves every caliber")
+	kit.change_model("gun0",7)
+	check(g.stock(0)==g.stock(2) and g.stock(0)==18 and g.reserve[0]==180,"SMG and revolver share 9 mm")
+	g.ammo[0]-=3
+	g.reload_weapon()
+	g.finish()
+	check(g.stock(2)==15,"shared pool after reload")
+	kit.change_model("gun0",1)
+	check(g.stock(0)==60 and g.stock(2)==45,"change to 7.62 preserves 9 mm")
+	kit.change_model("gun0",0)
+	g.reset()
+	await frames(6)
+	for test in [[0,1.58,0],[0,0.99,1],[0.40,1.14,2],[0.18,0.23,2]]:
+		var target=g.combat.targets[0]
+		var point=target.root.to_global(Vector3(test[0],test[1],0))
+		var hit=g.combat.ray(point+Vector3.BACK,point-Vector3.BACK,2)
+		check(not hit.is_empty() and hit.collider.get_meta("zone")==test[2],"zone "+str(test))
+		target.hp=100
+		if not hit.is_empty(): g.combat.impact(hit,g.profile(0).damage,{})
+		check(target.hp==100-g.profile(0).damage[test[2]],"damage "+str(test))
+	g.reset()
+	await frames(4)
+	kit.attach("4x",0)
+	mouse(2,true)
+	await frames(24)
+	check(not g.sighted and g.aiming and g.camera.fov>50 and g.spread()==0,"shoulder holds center with optic")
+	await snap("shoulder")
+	g.combat.shoot(0)
+	var projectile=g.combat.bullets.back()
+	check(projectile.v.normalized().dot(projectile.p.direction_to(g.range_point))>0.99999,"shot toward cursor")
+	mouse(2,false)
+	await frames(14)
+	check(not g.aiming and not g.sighted,"release hold returns hip")
+	for id in ["4x","dot","2x"]:
+		if not kit.has(id,0): kit.attach(id,0)
+		mouse(2,true)
+		await frames(3)
+		mouse(2,false)
+		await frames(25)
+		check(g.sighted and g.rig.viewgun.visible and not g.rig.model.visible,"tap sight "+id)
+		await snap("sight_"+id)
+		mouse(2,true)
+		await frames(2)
+		mouse(2,false)
+		await frames(12)
+		check(not g.sighted and not g.aiming,"tap exits sight "+id)
+	g.reset()
+	await frames(5)
+	mouse(1,true)
+	await frames(60)
+	mouse(1,false)
+	await frames(2)
+	check(g.combat.shots in [10,11],"650 rpm sustained auto")
+	g.reset()
+	tap(KEY_4)
+	await frames(25)
+	mouse(1,true)
+	await frames(21)
+	check(g.primed and not g.pin_out and g.cooking==0,"unarmed preparation")
+	tap(KEY_R)
+	await frames(10)
+	await snap("pin")
+	await frames(49)
+	mouse(2,true)
+	mouse(2,false)
+	await frames(3)
+	check(g.pin_out and g.primed and g.cooking>0.9,"pulled pin cannot be canceled")
+	await snap("cooking")
+	var old=g.rig.gun.global_position
+	mouse(1,false)
+	await frames(8)
+	await snap("throw")
+	check(g.task=="throw" and g.rig.gun.global_position.distance_to(old)>0.14,"animated arm winds forward")
+	await frames(8)
+	check(g.combat.grenades.size()==1 and not g.rig.gun.visible and g.reserve[3]==3,"single hand release")
+	check(g.combat.grenades[0].ttl<2.4 and g.combat.grenades[0].ttl>2.0,"shortened fuse")
+	await frames(150)
+	check(g.combat.grenades.is_empty(),"cooked explosion")
+	g.reset()
+	tap(KEY_4)
+	await frames(23)
+	mouse(1,true)
+	await frames(7)
+	tap(KEY_R)
+	await frames(216)
+	check(g.hp==0 and g.reserve[3]==3 and not g.pin_out and g.combat.grenades.is_empty(),"fuse expires in hand")
+	mouse(1,false)
+	g.reset()
+	await frames(6)
+	g.combat.explode(g.body.position+Vector3.FORWARD*8,4)
+	g.combat.update(12.0)
+	check(g.combat.smoke.size()==1 and g.combat.smoke[0].node.scale.x>0.9,"smoke stays dense after 12 seconds")
+	await snap("long_smoke")
+	g.combat.update(18.1)
+	check(g.combat.smoke.is_empty(),"smoke clears after 30 seconds")
+	g.reset()
+	await frames(5)
+	tap(KEY_V)
+	tap(KEY_4)
+	await frames(25)
+	mouse(1,true)
+	await frames(18)
+	await snap("ready_fps")
+	tap(KEY_R)
+	await frames(10)
+	await snap("pin_fps")
+	mouse(1,false)
+	await frames(16)
+	check(g.rig.viewgun.visible and not g.rig.viewgun.get_node("ammo3").visible,"only hand remains after first-person release")
+	await snap("release_fps")
+func verify_enemy_loot():
+	var k=g.gear
+	var pos=g.net.xyz(g.body.position)
+	k.add_crate({"id":"a","pos":pos,"name":"Rival","items":[
+		{"key":"a1","item":"gun0_02","ammo":11,"mode":1,"mounts":{"optic":"dot"}},
+		{"key":"a2","item":"ammo0","count":12},
+		{"key":"a3","item":"drink","count":1}]})
+	k.add_crate({"id":"b","pos":pos,"name":"Other","items":[{"key":"b1","item":"kits","count":1}]})
+	tap(KEY_F)
+	await frames(5)
+	check(k.open and k.loot_source in ["a","b"],"F opens crate with a full loadout")
+	if not k.open: return
+	var source=k.loot_source
+	check(k.visible_loot()==k.crates[source].stock,"one enemy per list")
+	tap(KEY_Q)
+	await frames(4)
+	check(k.loot_source!=source,"switch source")
+	for i in 2:
+		if k.loot_source=="a": break
+		tap(KEY_Q)
+		await frames(4)
+	await click_item("a1")
+	check("a1" in k.visible_loot() and k.family(0)==1 and k.family(1)==1,"no automatic crate swap")
+	await drag_item("a1",g.hud.targets[1].get_center())
+	check(k.guns[1]=="gun0_02" and k.has("dot",1) and k.fire_modes[1]==1 and g.ammo[1]==11,"choose exact replacement and recover gun state")
+	check(k.ground.keys().any(func(id): return k.kind(id)=="gun1_01" and k.finds[id].ammo==5),"old shotgun recoverable")
+	for item in ["ammo0","ammo1","ammo2","kits"]:
+		check(k.pickup(k.stash(item,g.body.position,1)),"stack slot "+item)
+	check(k.used()==4 and k.limit_space()==4,"four initial slots")
+	check(k.pickup("a2") and g.reserve[0]==13 and k.used()==4,"merge matching stack at capacity")
+	check(not k.pickup("a3") and "a3" in k.visible_loot(),"leave overflow in opponent crate")
+	check(k.pickup(k.stash("pack1",g.body.position)) and k.limit_space()==8 and k.pickup("a3"),"pack enables pickup")
+	check(not k.detach("pack1") and k.used()==5,"cannot remove overloaded pack")
+	check("a" not in k.crates and "b" in k.crates,"only empty crate disappears")
+	tap(KEY_TAB)
+	await frames(3)
+
+func verify_valley():
+	var w=g.world
+	var k=g.gear
+	var zone=g.zone
+	await frames(15)
+	check(w.grass_cells.values().filter(func(cell): return cell.visible).size() in range(1,10),"bounded visible grass cells")
+	check(g.survival and g.body.is_on_floor() and g.slot==5,"spawn on terrain with melee")
+	check(k.death_items()==[["melee",-1]] and k.used()==0 and g.ammo==[0,0,0],"spawn with pan only")
+	check(w.spawns.size()==30 and w.caches.size()==130,"map density")
+	var seen={}
+	for id in k.ground:
+		if k.is_weapon(id): seen[k.kind(id)]=true
+	check(g.Weapons.PROFILE.size()==25 and seen.size()==20,"20 standard firearms distributed")
+	for key in g.Weapons.AIRDROP:
+		check(not seen.has(key) and g.Weapons.get_stats(key).damage[1]>=65,"airdrop only "+key)
+	check(k.ground.keys().all(func(id): return k.kind(id) not in k.EXCLUSIVE),"no elite gear on ground")
+	check(k.is_weapon(k.nearby().front()),"quick loot prioritizes first gun")
+	for fx in ["rifle","sniper","pistol","shotgun","smg","suppressed"]:
+		var wave=g.combat.sounds[fx]
+		check(wave.mix_rate==44100 and wave.data.size()>36000,"gun sound "+fx)
+	for p in w.spawns:
+		var hit=g.combat.ray(p+Vector3.UP*2,p+Vector3.DOWN,1)
+		check(not hit.is_empty() and absf(hit.position.y-p.y)<0.12,"safe spawn "+str(p))
+	await snap("valley")
+	for p in w.spawns:
+		g.body.position=p
+		var local=k.nearby()
+		check(local.size()==7 and k.is_weapon(local.front()),"loot within reach "+str(p))
+	g.body.position=w.spawns[0]
+	tap(KEY_M)
+	await frames(4)
+	var click=InputEventMouseButton.new()
+	click.position=zone.map_rect().get_center()+Vector2(155.5,0)
+	click.button_index=MOUSE_BUTTON_LEFT
+	click.pressed=true
+	g._input(click)
+	check(zone.expanded and zone.pins.get("solo",{}).get("point")==Vector2(300,0) and not g.shooting,"map coordinates and input lock")
+	await snap("atlas")
+	click.button_index=MOUSE_BUTTON_RIGHT
+	g._input(click)
+	check(zone.pins.is_empty() and not g.aiming,"remove pin")
+	tap(KEY_M)
+	await frames(4)
+	var gun=""
+	var dot=""
+	for id in k.nearby():
+		if k.is_weapon(id): gun=id
+		elif k.kind(id)=="dot": dot=id
+	check(gun!="" and dot!="","balanced starting loot")
+	if gun=="": return
+	tap(KEY_TAB)
+	await frames(5)
+	await snap("finds")
+	await drag_item(gun,g.hud.targets[2].get_center())
+	check(gun in k.ground,"wrong slot cancels")
+	await drag_item(gun,g.hud.targets[1].get_center())
+	check(g.slot==1 and k.guns[1]=="gun0","direct rifle to second slot")
+	await drag_item(1,g.hud.targets[0].get_center())
+	check(not k.equipped(1) and g.last_gun==0,"move to empty first slot")
+	check(k.equipped(0) and g.slot==0 and g.profile(0).name=="M4A1" and g.ammo[0]==30,"equip loaded rifle")
+	await drag_item(dot,g.hud.targets[0].get_center())
+	check(k.has("dot",0),"attach ground optic")
+	await snap("firstgun")
+	await drag_item(0,g.hud.targets.discard.get_center())
+	check(not k.equipped(0) and g.slot==5 and k.mounts[0].is_empty(),"discard weapon to melee")
+	var d=""
+	for id in k.nearby():
+		if k.is_weapon(id): d=id
+	check(d!="" and k.finds[d].ammo==30,"recoverable magazine")
+	if d=="": return
+	await click_item(d)
+	check(g.slot==0 and g.ammo[0]==30,"pick back up")
+	tap(KEY_TAB)
+	await frames(5)
+	g.ammo[0]-=4
+	tap(KEY_B)
+	await frames(3)
+	var other=k.stash("gun0_01",g.body.position,17)
+	check(k.pickup(other) and g.slot==1 and g.profile(1).name=="AK-12","auto fill second rifle")
+	var scope=k.stash("4x",g.body.position)
+	var mag=k.stash("large",g.body.position)
+	check(k.attach(scope,1) and k.attach(mag,1) and k.capacity(1)==40,"rifle attachments in slot two")
+	tap(KEY_TAB)
+	await frames(4)
+	var inventory_size=k.ground.size()
+	await drag_item(1,g.hud.targets[0].get_center(),"swap")
+	check(k.guns==["gun0_01","gun0",""] and g.ammo==[17,26,0],"swap rifle models and loaded rounds")
+	check(k.has("4x",0) and k.has("large",0) and k.capacity(0)==40 and k.fire_modes[1]==1,"swap includes attachments and fire mode")
+	check(g.slot==0 and g.last_gun==0 and k.selected==0 and k.ground.size()==inventory_size,"swap keeps held weapon and creates no drops")
+	await snap("dual")
+	await drag_item(0,g.hud.targets[2].get_center())
+	check(g.slot==0 and k.guns[0]=="gun0_01","pistol slot protected")
+	await drag_item(0,g.hud.targets[1].get_center(),"",true)
+	check(k.guns[0]=="gun0_01","cancel drag")
+	tap(KEY_TAB)
+	await frames(5)
+	tap(KEY_2)
+	await frames(21)
+	check(g.slot==1 and g.rig.gun.has_node("gun0"),"hotkey after swap")
+	g.combat.shoot(1)
+	check(g.combat.bullets.size()==1 and g.combat.detected_time>0,"rifle in second slot heard by receiver")
+	await frames(3)
+	await snap("detected")
+	var quiet=k.stash("silencer",g.body.position)
+	check(k.attach(quiet,1),"silencer compatible in second slot")
+	g.combat.noise_time=0
+	g.combat.shoot(1)
+	check(is_equal_approx(g.combat.noise_radius,75.2),"suppressed rifle range")
+	var cabin=w.spawns[0]+Vector3(1.65,1.5,-2)
+	check(g.combat.loudness(cabin,cabin+Vector3.FORWARD*6,10)==0,"wall reduces noise detection")
+	var first=k.stash("gun1",g.body.position,4)
+	var second=k.stash("gun1_01",g.body.position,5)
+	check(k.pickup(first,0) and k.pickup(second,1) and k.family(0)==1 and k.family(1)==1,"two shotguns")
+	check(k.fits("choke",0) and not k.fits("4x",0) and not k.fits("4x",1),"shotgun attachment restrictions")
+	check(k.nearby().any(func(id): return k.is_weapon(id) and k.finds[id].ammo==26),"swapped gun preserves ammo")
+	tap(KEY_1)
+	await frames(21)
+	g.combat.bullets.clear()
+	g.combat.shoot(0)
+	check(g.combat.bullets.size()==9 and is_equal_approx(k.reload_time(0),2.2),"shotgun in first slot")
+	await verify_enemy_loot()
+	g.reset()
+	check(k.crates.is_empty() and k.death_items()==[["melee",-1]],"match resets loot and inventory")
+	g.body.position=w.spawns[0]
+	await frames(6)
+	await verify_outdoors()
+
+	g.body.position=Vector3(168,3.48,0)
+	g.yaw=PI*0.5
+	await frames(10)
+	check(g.body.is_on_floor(),"bridge deck")
+	await snap("bridge")
+	g.body.position=w.at(-97,-322)+Vector3.UP*0.1
+	g.yaw=-1.8
+	await frames(10)
+	await snap("upland")
+	g.paused=true
+	g.hud.visible=false
+	g.camera.position=Vector3(-110,78,90)
+	g.camera.look_at(Vector3(-28,15,-40))
+	await frames(2)
+	await snap("vista")
+	g.hud.visible=true
+	g.paused=false
+	g.body.position=w.spawns[0]
+	g.yaw=0
+	await frames(4)
+	for i in zone.PHASES.size():
+		check(zone.next_center.distance_to(zone.center)+zone.next_radius<=zone.radius+0.02,"nested zone "+str(i))
+		zone.update(zone.clock)
+		check(zone.moving,"zone starts "+str(i))
+		var before=zone.radius
+		zone.update(zone.clock*0.5)
+		check(zone.radius<before and zone.radius>zone.next_radius,"interpolated zone "+str(i))
+		g.body.position=w.at(zone.next_center.x,zone.next_center.y)
+		g.hp=100
+		zone.update(zone.clock)
+	check(zone.won,"last circle survival")
+	g.reset()
+	await frames(5)
+	check(k.ground.size()==710 and not zone.won and zone.phase==0 and g.slot==5,"new match resets loot")
+	tap(KEY_F)
+	await frames(3)
+	check(g.slot<3 and k.equipped(g.slot),"quick loot from second location")
+	k.drop.launch()
+	g.body.position=w.spawns[0]
+	k.drop.update(13.1)
+	check(k.drop.phase=="landed","airdrop landing")
+	for item in k.EXCLUSIVE:
+		check(k.drop.stock.any(func(id): return k.kind(id)==item),"supply "+item)
+	g.body.position=k.drop.landing+Vector3.BACK*1.8
+	var rifle=k.drop.stock.front()
+	check(k.pickup(rifle) and g.profile(g.slot).name=="AWM" and rifle not in k.finds,"airdrop rifle")
+	var rounds=k.drop.stock.front()
+	check(k.pickup(rounds) and g.stock(g.slot)==15 and rounds not in k.stacks,"airdrop ammunition")
+	for id in k.drop.stock.duplicate():
+		var item=k.kind(id)
+		check(k.pickup(id) and item in k.bag,"take "+item+" from crate")
+	check(k.armor.head=="heavy" and k.armor.body=="titan" and k.armor.pack=="pack3","elite armor")
+	check(k.use_item("6x") and k.use_item("silencer"),"crate attachments")
+	check(k.use_item("aid") and k.use_item("rounds"),"crate consumables")
+	check(k.drop.stock.is_empty(),"empty survival crate")
+	g.body.position=w.spawns[0]
+	zone.center=Vector2(g.body.position.x,g.body.position.z-40)
+	zone.radius=44
+	zone.refresh_wall()
+	g.yaw=PI
+	await frames(5)
+	await snap("bluewall")
+	zone.radius=25
+	zone.update(1.1)
+	check(g.hp==99 and zone.outside,"outside damage")
+	g.hp=1
+	zone.update(1.0)
+	check(g.hp==0,"outside elimination")
+
+func verify_outdoors():
+	var k=g.gear
+	var c=g.combat
+	var w=g.world
+	var drink=""
+	var bar=""
+	for id in k.nearby():
+		if k.is_melee(id): bar=id
+		if k.kind(id)=="drink": drink=id
+	check(drink!="" and bar!="" and w.receivers.size()==10,"beverage melee and sound stations")
+	if drink=="" or bar=="": return
+	tap(KEY_TAB)
+	await frames(4)
+	await click_item(bar)
+	check(k.models.current("melee")=="crowbar" and g.rig.gun.has_node("crowbar"),"crowbar pickup")
+	await click_item(drink)
+	check(g.drinks==1,"energy drink pickup")
+	await click_item("drink")
+	await frames(5)
+	check(g.task=="drink","start drinking from bag")
+	g.cancel()
+	check(g.drinks==1 and g.boost==0,"cancel drink preserves can")
+	tap(KEY_Y)
+	await frames(104)
+	check(g.drinks==0 and g.boost>29,"consume one energy drink")
+	g.body.position=w.spawns[1]
+	await frames(4)
+	for id in k.nearby():
+		if k.is_melee(id): k.pickup(id)
+	check(k.models.current("melee")=="axe" and g.rig.gun.has_node("axe"),"axe replaces crowbar")
+	mouse(1,true)
+	await frames(2)
+	mouse(1,false)
+	await frames(9)
+	await snap("axe")
+	await frames(10)
+	check(g.slash_hit,"slash reaches impact")
+	await frames(21)
+	g.body.position=w.at(-48,65)+Vector3.UP*0.06
+	g.yaw=0
+	await frames(6)
+	var p=g.body.position+Vector3.UP*1.5
+	check(c.loudness(p,p+Vector3.FORWARD*3,16)>c.loudness(p,p+Vector3.FORWARD*12,16) and c.loudness(p,p+Vector3.FORWARD*20,16)==0,"distance attenuation and cutoff")
+	key(KEY_SHIFT)
+	key(KEY_W)
+	await frames(26)
+	check(g.body.velocity.length()>8.4 and c.noise_radius==32,"boosted sprint noise")
+	await snap("sprint")
+	g.boost=0.05
+	await frames(12)
+	check(g.boost==0 and g.body.velocity.length()<7.5,"boost expires")
+	key(KEY_W,false)
+	key(KEY_SHIFT,false)
+	await frames(57)
+	tap(KEY_SPACE)
+	await frames(4)
+	check(c.noise_name=="NHẢY","jump noise")
+	await frames(40)
+	check(c.noise_name=="TIẾP ĐẤT","landing noise")

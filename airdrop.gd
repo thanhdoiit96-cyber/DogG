@@ -1,9 +1,10 @@
 extends Node3D
 
-# Training range supply flight. The payload only becomes lootable after touchdown.
+# Supply flight. The payload only becomes lootable after touchdown.
 const SITES=[Vector3(-5.45,0,-5.1),Vector3(5.4,0,-2.9),Vector3(-1.7,0,-8.7)]
 const FLIGHT=13.0
 var site=0
+var landing=Vector3.ZERO
 var phase="waiting"
 var timer=0.0
 var chute=Node3D.new()
@@ -73,7 +74,7 @@ func reset():
 	site=0
 	clock=0
 	phase="waiting"
-	timer=3.0
+	timer=35.0 if g.survival else 3.0
 	stock.clear()
 	obstacle.position=Vector3.DOWN*8
 	visible=false
@@ -81,18 +82,28 @@ func reset():
 
 func launch():
 	if phase=="falling" or (phase=="landed" and not stock.is_empty()): return
-	var available=false
+	var available=g.survival
 	for id in g.gear.RARE:
 		if id not in g.gear.bag and id not in g.gear.ground: available=true
 	if not available:
 		timer=2.0
 		return
+	landing=SITES[site%SITES.size()]
+	if g.survival:
+		var best=INF
+		var rng=RandomNumberGenerator.new()
+		if g.online: rng.seed=g.match_seed+site
+		for p in g.world.drops:
+			var score=Vector2(p.x,p.z).distance_to(g.zone.next_center)+rng.randf_range(0,180)
+			if score<best:
+				best=score
+				landing=p
 	phase="falling"
 	timer=FLIGHT
 	visible=true
 	chute.visible=true
 	case_mesh.visible=true
-	position=SITES[site]+Vector3(2,22,0)
+	position=landing+Vector3(2,22,0)
 	g.tell("HÒM TIẾP TẾ ĐANG RƠI")
 
 func near():
@@ -106,12 +117,12 @@ func update(dt):
 		return
 	if phase=="falling":
 		var f=clampf(timer/FLIGHT,0,1)
-		position=SITES[site]+Vector3(f*(2+sin(clock)*0.45),f*15+7*f*f,0)
+		position=landing+Vector3(f*(2+sin(clock)*0.45),f*15+7*f*f,0)
 		chute.rotation.z=sin(clock*1.8)*0.032
 		case_mesh.rotation.z=sin(clock*2.4)*0.043*f
-		if timer<1.85 and g.body.position.distance_to(SITES[site])<1.95:
+		if not g.online and timer<1.85 and g.body.position.distance_to(landing)<1.95:
 			timer=1.85
-			position.y=2.4
+			position.y=landing.y+2.4
 			if g.note!="TRÁNH ĐIỂM RƠI" or g.note_time<=0: g.tell("TRÁNH ĐIỂM RƠI")
 			return
 		if timer<=0:
@@ -126,7 +137,7 @@ func update(dt):
 	if stock.is_empty():
 		phase="waiting"
 		timer=48.0
-		site=(site+1)%SITES.size()
+		site+=1
 		visible=false
 		obstacle.position=Vector3.DOWN*8
 		return

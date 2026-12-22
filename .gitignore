@@ -3,3 +3,8 @@
 build/
 *.log
 *.tmp
+server/node_modules/
+server/.wrangler/
+server/guns.json
+server/.dev.vars*
+.env*

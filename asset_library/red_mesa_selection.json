@@ -2,19 +2,15 @@
   "version": 1,
   "models": [
     {
-      "file": "01_weapons/Pichuliru_Melee_Blunt/Pickaxe.glb",
+      "file": "01_weapons/Pichuliru_Melee_Blunt/Crowbar.glb",
       "slot": null
     },
     {
-      "file": "01_weapons/Pichuliru_Melee_Blunt/Hammer.glb",
+      "file": "01_weapons/Pichuliru_Melee_Bladed/Hand_Axe.glb",
       "slot": null
     },
     {
       "file": "01_weapons/Pichuliru_Melee_Blunt/Frying_Pan.glb",
-      "slot": null
-    },
-    {
-      "file": "01_weapons/Pichuliru_Melee_Blunt/Shovel.glb",
       "slot": null
     },
     {

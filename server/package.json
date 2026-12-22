@@ -1,0 +1,11 @@
+{
+  "name": "red-mesa-online",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local",
+    "test": "node catalog.js && node --test test/*.test.js",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": { "wrangler": "4.176.0" }
+}

@@ -86,8 +86,7 @@ func solid(at, size, vault=false):
 		body.set_meta("height",at.y+size.y/2.0)
 	return body
 
-func _ready():
-	rand.seed = 412
+func lighting():
 	var env = WorldEnvironment.new()
 	var e = Environment.new()
 	e.background_mode = Environment.BG_SKY
@@ -107,6 +106,7 @@ func _ready():
 	e.fog_density = 0.0038
 	e.fog_sky_affect = 0.02
 	env.environment = e
+	env.name="Sky"
 	add_child(env)
 	var sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48,-38,0)
@@ -116,6 +116,10 @@ func _ready():
 	sun.directional_shadow_max_distance = 65
 	sun.shadow_bias = 0.035
 	add_child(sun)
+
+func _ready():
+	rand.seed = 412
+	lighting()
 	solid(Vector3(0,-0.2,0),Vector3(260,0.4,260))
 	piece(Vector3(0,-0.105,0),Vector3(260,0.2,260),"c28b56")
 	for i in 38:

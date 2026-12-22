@@ -30,7 +30,9 @@ func bake():
 		light.light_energy=data[1]
 	var work=[]
 	for id in Kit.VARIANTS:
-		for i in Kit.VARIANTS[id].size(): work.append([id,i])
+		for i in Kit.VARIANTS[id].size():
+			if "--melee" in OS.get_cmdline_user_args() and (id!="melee" or i==0): continue
+			work.append([id,i])
 	for pair in work:
 		var id=pair[0]
 		var i=pair[1]
