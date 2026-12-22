@@ -1,33 +1,7 @@
 extends Node
-
+# Run two editor clients (--network-test, second with --guest). Private room only.
 var g
 var net
-
-# A third connection keeps the match alive after Guest dies and observes
-# the recovered weapon's first shot before leaving the private test room.
-var observer
-var observer_ping=0.0
-var guest_out=false
-var observer_joined=false
-
-func _process(dt):
-	if not observer: return
-	observer.poll()
-	if observer.get_ready_state()!=WebSocketPeer.STATE_OPEN: return
-	observer_ping-=dt
-	if observer_ping<=0:
-		observer_ping=8
-		observer.send_text(JSON.stringify({"op":"ping"}))
-	while observer.get_available_packet_count()>0:
-		var d=JSON.parse_string(observer.get_packet().get_string_from_utf8())
-		if d.op=="lobby" and not observer_joined:
-			observer_joined=true
-			observer.send_text(JSON.stringify({"op":"join","code":net.state.team}))
-		if d.op=="out" and d.id==net.state.id: guest_out=true
-		if guest_out and d.op=="shot" and d.weapon in g.Weapons.AIRDROP:
-			print("Third client saw recovered weapon fire: ",d.weapon)
-			observer.close()
-			return
 
 func press(code):
 	var key=InputEventKey.new()
@@ -43,178 +17,108 @@ func snap(label):
 func delay(seconds):
 	await get_tree().create_timer(seconds).timeout
 
+func click_seat(menu,index):
+	await delay(0.15)
+	var side=index/3
+	var at=menu.room_panel.global_position+Vector2(17+345*(side/5)+102,47+(side%5)*112+27+(index%3)*27+12)
+	for down in [true,false]:
+		var ev=InputEventMouseButton.new()
+		ev.button_index=MOUSE_BUTTON_LEFT
+		ev.pressed=down
+		ev.position=at
+		get_viewport().push_input(ev,true)
+		await delay(0.04)
+	while net.state.slots[index]==null: await delay(0.03)
+	assert(net.state.slots[index].id==net.state.id)
+	print("Clicked seat ",index+1)
+
 func run(game):
 	g=game
 	net=g.net
-	get_tree().create_timer(85).timeout.connect(func():
-		push_error("Timeout in live match test")
+	get_tree().create_timer(80).timeout.connect(func():
+		push_error("Timeout in private match test")
 		get_tree().quit(1))
-	var args=OS.get_cmdline_user_args()
-	var guest="--guest" in args
+	var guest="--guest" in OS.get_cmdline_user_args()
 	var lobby=net.menu
-	await delay(0.6)
-	await snap("menu")
+	await delay(0.5)
+	if Engine.has_meta("test_team"):
+		assert(net.state.team==Engine.get_meta("test_team"))
+		assert(net.socket and g.in_menu)
+		g.options.history(net.nickname)
+		await delay(0.3)
+		await snap("history")
+		print("Same team after match: ",net.state.team)
+		get_tree().quit(0)
+		return
+	g.options.settings()
+	await delay(0.2)
+	await snap("settings")
+	g.options.close()
+	lobby.change_mode("guest")
 	lobby.player_name.text="Guest" if guest else "Host"
 	lobby.action.pressed.emit()
-	while net.state.is_empty():
-		await get_tree().physics_frame
-		if not net.socket:
-			push_error(lobby.message.text)
-			get_tree().quit(2)
-			return
-	print("Connected")
-	await snap("team")
+	while net.state.is_empty(): await delay(0.1)
+	Engine.set_meta("test_team",net.state.team)
 	var path="res://.tools/network-room.tmp"
 	if guest:
-		observer=WebSocketPeer.new()
-		observer.connect_to_url(net.ENDPOINT)
-		while observer.get_ready_state()!=WebSocketPeer.STATE_OPEN: await delay(0.05)
-		observer.send_text(JSON.stringify({"op":"hello","name":"Observer"}))
-		while net.state.members.size()<2: await delay(0.05)
 		while not FileAccess.file_exists(path): await delay(0.1)
+		lobby.custom(false)
+		while lobby.rooms.is_empty(): await delay(0.05)
 		lobby.code.text=FileAccess.get_file_as_string(path)
-		lobby.submit("enter")
+		lobby.secret.text="local-match"
+		lobby.submit_room()
+		while net.state.room=="": await delay(0.05)
+		await click_seat(lobby,29)
+		await delay(0.4)
+		await click_seat(lobby,3)
 	else:
-		net.send({"op":"create"})
+		lobby.custom(true)
+		lobby.secret.text="local-match"
+		lobby.submit_room()
 		while net.state.room=="": await delay(0.1)
-		var f=FileAccess.open(path,FileAccess.WRITE)
-		f.store_string(net.state.room)
-		f.close()
-		while net.state.rivals.is_empty(): await delay(0.1)
-		await snap("custom")
+		var file=FileAccess.open(path,FileAccess.WRITE)
+		file.store_string(net.state.room)
+		file.close()
+		while net.state.slots[29]==null: await delay(0.05)
+		while net.state.slots[3]==null: await delay(0.05)
+		await delay(0.4)
 		net.send({"op":"start"})
 	while not g.online or net.peers.is_empty(): await delay(0.1)
-	assert(g.slot==5 and g.gear.guns==["","",""] and g.gear.used()==0 and g.gear.limit_space()==4)
-	var peer=net.peers.values().filter(func(p): return p.tag!="Observer")[0]
+	assert(g.slot==5 and g.gear.guns==["","",""] and g.gear.used()==0)
+	assert(g.gear.ground.size()==710 and net.alive==2 and net.custom and g.zone.radius==340)
+	var peer=net.peers.values()[0]
 	while not peer.received: await delay(0.1)
-	print("Visible ",peer.tag," seed=",g.match_seed," pos=",peer.position," zone=",g.zone.radius)
-	var start=Time.get_ticks_msec()
-	await delay(1)
-	await snap("waiting")
-	if not guest:
-		g.zone.expanded=true
-		var ev=InputEventMouseButton.new()
-		ev.button_index=MOUSE_BUTTON_LEFT
-		ev.position=g.zone.map_rect().get_center()+Vector2(50,-50)
-		ev.pressed=true
-		g._input(ev)
-		await delay(1)
-		assert(g.zone.pins.size()==1)
-		await snap("waypoint")
-		g.zone.expanded=false
-	await delay(1)
-	assert(g.flight.phase=="waiting" and g.gear.nearby().is_empty())
+	print("Warmup with ",peer.tag," seed=",g.match_seed)
 	while g.flight.phase=="waiting": await delay(0.05)
-	print("Boarded after ",Time.get_ticks_msec()-start," ms")
-	if guest: assert(g.zone.pins.is_empty())
-	await delay(3)
-	await snap("aircraft")
 	if not guest:
-		await delay(2)
-		var key=InputEventKey.new()
-		key.keycode=KEY_SPACE
-		key.pressed=true
-		g._input(key)
-	while g.flight.phase=="plane": await delay(0.1)
-	await delay(2)
-	await snap("chute")
+		var token=net.token
+		net.socket.close()
+		while not net.reconnecting: await delay(0.05)
+		while net.reconnecting: await delay(0.05)
+		assert(token==net.token and net.result=="")
+		print("Reconnected in flight")
+	while g.flight.elapsed<5.0: await delay(0.02)
+	press(KEY_SPACE)
 	while g.flight.phase!="ground" or peer.phase!="ground": await delay(0.1)
-	print("Landed ",g.body.position)
-	await delay(0.5)
+	print("Landed ",g.body.position," peer ",peer.position)
+	await delay(0.6)
 	if not guest:
-		g.body.position=g.world.spawns[0]
-		await delay(0.3)
-		g.gear.pickup_one("loot_1")
-		while not g.gear.equipped(0): await delay(0.05)
-		print("Got ",g.gear.guns[0])
-	else:
-		while g.gear.ground.has("loot_1"): await delay(0.05)
-		print("Pickup replicated")
-	# Fast-forward the same flight in each client and contend for one shared crate.
-	var drop=g.gear.drop
-	drop.launch()
-	drop.update(13.1)
-	g.body.position=drop.landing+Vector3.BACK*1.8
-	g.gear.toggle()
-	await delay(0.7)
-	await snap("airdrop")
-	if guest:
-		g.gear.pickup_one("air_0_rifle")
-		while not g.gear.equipped(0): await delay(0.05)
-		print("Supply rifle ",g.gear.guns[0])
-		g.gear.pickup_one("air_0_heavy")
-		while not g.gear.armor.has("head"): await delay(0.05)
-		g.gear.pickup_one("air_0_titan")
-		while not g.gear.armor.has("body"): await delay(0.05)
-		g.gear.life.heavy=57
-		g.gear.life.titan=130
-		g.hp=10
-		g.ammo[0]=3
-		g.reserve[5]=17
-		g.gear.pickup_one("air_0_6x")
-		while not g.gear.bag.has("6x"): await delay(0.05)
-		g.gear.use_item("6x")
-	else:
-		while "air_0_rifle" in drop.stock: await delay(0.05)
-		while peer.kit.armor.get("head")!="heavy": await delay(0.05)
-		print("Supply rifle and helmet replicated")
-	g.gear.toggle()
-	g.body.position=g.world.at(-48,65 if not guest else 55)+Vector3.UP*0.06
-	g.yaw=PI if guest else 0.0
-	g.pitch=-0.03
-	g.pause_game(false)
-	await delay(1.5)
-	if not guest:
-		g.aiming=true
-		await delay(0.6)
-		await snap("opponent")
-		for i in 8:
-			if net.result!="" or not is_instance_valid(peer) or not g.gear.crates.is_empty(): break
-			g.range_point=peer.position+Vector3.UP*1.08
-			g.fire()
-			await delay(0.32)
-	if not guest:
-		while g.gear.crates.is_empty(): await delay(0.1)
-		assert(net.victory_left==0 and net.result=="")
-		assert(g.gear.crates.size()==1)
-		var box=g.gear.crates.values()[0]
-		g.body.position=box.node.position+Vector3.BACK*1.75
-		await delay(0.5)
-		await snap("enemy_box")
-		press(KEY_F)
-		await delay(0.3)
-		assert(g.gear.open and g.gear.visible_loot()==box.stock)
-		await snap("enemy_items")
-		for id in box.stock.duplicate():
-			if g.gear.kind(id) in g.gear.models.MELEE: continue
-			if g.gear.kind(id)=="titan": assert(g.gear.compare(id,"",0)[1][2]==89)
-			if DisplayServer.get_name()=="headless":
-				g.gear.pickup_one(id)
-			else:
-				await RenderingServer.frame_post_draw
-				var click=InputEventMouseButton.new()
-				click.position=g.hud.buttons[id].get_center()
-				click.button_index=MOUSE_BUTTON_LEFT
-				click.pressed=true
-				g._input(click)
-				click.pressed=false
-				g._input(click)
-			while id in g.gear.pending_claims: await delay(0.05)
-			assert(id not in box.stock)
-		print("Recovered vest=",g.gear.life.titan," helmet=",g.gear.life.heavy," ammo=",g.ammo[1],"/",g.reserve[5]," scope=",g.gear.has("6x",1))
-		if g.gear.life.titan!=89 or g.gear.life.heavy!=57 or g.ammo[1]!=3 or g.reserve[5]!=17 or not g.gear.has("6x",1):
-			get_tree().quit(3)
+		var gap=g.body.position.distance_to(peer.position)
+		if gap>3.8:
+			push_error("Test jumpers landed too far apart: "+str(gap))
+			get_tree().quit(2)
 			return
-		await snap("recovered")
-		press(KEY_TAB)
-		await delay(0.5)
-		assert(g.slot==1 and not g.paused and net.victory_left==0)
-		g.fire()
-		assert(g.ammo[1]==2)
+		var seq=net.shot("melee",false)
+		net.send({"op":"hit","target":peer.peer_id,"seq":seq,"zone":1})
 		while net.victory_left<=0: await delay(0.1)
+		assert(net.kills==1 and net.damage==100 and net.feed.size()==1 and net.alive==1 and net.xp==0)
+		assert(g.gear.crates.size()==1)
+		await delay(0.25)
 		await snap("victory")
-		net.finish("CHIẾN THẮNG")
+		press(KEY_ENTER)
 	while net.result=="": await delay(0.1)
 	print("Live result ",net.result," hp=",g.hp)
-	await snap("end")
-	get_tree().quit(0 if net.result==("THẤT BẠI" if guest else "CHIẾN THẮNG") else 1)
+	assert(net.result==("THẤT BẠI" if guest else "CHIẾN THẮNG"))
+	await delay(0.35)
+	await snap("end-loss" if guest else "end-win")
+	press(KEY_ENTER)

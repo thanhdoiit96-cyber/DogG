@@ -15,11 +15,20 @@ var bold=SystemFont.new()
 var player_name
 var code
 var message
-var header
+var secret
+var auth="login"
+var browsing=false
+var creating=false
+var selected_room=""
+var rooms=[]
+var offset=0
+var room_panel=Control.new()
 var action
 var update_panel
 var update_label
 var update_button
+var play_buttons=[]
+var next_check=0
 
 func setup(game):
 	g=game
@@ -29,10 +38,12 @@ func setup(game):
 	bold.font_names=normal.font_names
 	bold.font_weight=800
 	add_child(page)
+	add_child(room_panel)
 	if Updates.enabled:
 		print("Update controls initialized")
 		setup_updates()
 	Updates.lobby_ready.call_deferred()
+	if Updates.enabled and Updates.state=="current" and not Engine.has_meta("return_team"): Updates.check()
 	resized.connect(layout)
 	layout()
 	refresh()
@@ -50,7 +61,24 @@ func setup_updates():
 	Updates.changed.connect(update_status)
 	update_status()
 
+func can_play():
+	if not Updates.enabled: return OS.has_feature("editor")
+	return Updates.state=="current" and Updates.build==Updates.read_build()
+
+func play_button(text,x,y,w,h,callback,primary=false):
+	var b=button(text,x,y,w,h,callback,primary)
+	play_buttons.append(b)
+	b.disabled=not can_play()
+	return b
+
 func update_status():
+	for b in play_buttons: b.disabled=not can_play()
+	next_check=Time.get_ticks_msec()+60000
+	if Updates.state in ["available","ready","error"] and (net.socket or net.reconnecting):
+		net.disconnect_player()
+		refresh()
+	if message and net.state.is_empty():
+		status("Tối đa 10 đội   •   30 người chơi" if can_play() else "Cần xác nhận bản mới nhất trước khi chơi.",not can_play())
 	update_label.text=Updates.detail
 	update_label.add_theme_color_override("font_color",GOLD if Updates.state in ["available","error"] else MINT)
 	update_button.text={"available":"Cập nhật","ready":"Mở lại game","checking":"Đang kiểm tra","downloading":"Đang tải","error":"Thử lại"}.get(Updates.state,"Kiểm tra")
@@ -58,6 +86,8 @@ func update_status():
 	update_button.add_theme_stylebox_override("normal",style(Color("206451") if Updates.state in ["available","ready"] else TILE))
 
 func _process(_dt):
+	if update_panel and can_play() and net.state.is_empty() and not net.socket and not net.reconnecting and Time.get_ticks_msec()>next_check:
+		Updates.check()
 	if update_panel and update_panel.visible and Updates.state=="downloading":
 		var percent=roundi(100.0*Updates.request.get_downloaded_bytes()/Updates.release.bytes)
 		update_label.text="Đang tải    %d%%" % clampi(percent,0,100)
@@ -72,6 +102,7 @@ func update_action():
 func layout():
 	if update_panel: update_panel.position=Vector2(size.x-408,30)
 	page.position=Vector2(roundf((size.x-1366)*0.5)+70,roundf((size.y-768)*0.5)+45)
+	room_panel.position=page.position+Vector2(509,52)
 	queue_redraw()
 
 func _draw():
@@ -90,6 +121,7 @@ func _draw():
 	draw_rect(Rect2(p+Vector2(0,124),Vector2(480,440)),Color("10212cf5"))
 	draw_rect(Rect2(p+Vector2(0,124),Vector2(5,49)),MINT)
 	draw_rect(Rect2(p+Vector2(0,590),Vector2(480,1)),Color("b7d0d453"))
+	if browsing or net.state.get("room","")!="": return
 	var x=size.x-275
 	var y=size.y-69
 	draw_rect(Rect2(x,y,237,39),Color("10212ccc"))
@@ -148,28 +180,42 @@ func status(text,warning=false):
 	message.add_theme_color_override("font_color",Color("ff9279") if warning else MINT)
 
 func refresh():
+	play_buttons.clear()
 	for child in page.get_children():
 		page.remove_child(child)
 		child.queue_free()
 	queue_redraw()
 	var s=net.state
-	if update_panel: update_panel.visible=s.is_empty()
+	if s.is_empty() or s.room!="" or s.queued or not s.leader or s.busy:
+		browsing=false
+		creating=false
+	render_rooms()
+	if update_panel: update_panel.visible=s.is_empty() or not can_play()
 	message=label("",25,513,432,14,MINT,false)
-	label("NGOẠI TUYẾN",0,602,230,14,GRAY)
-	button("Chơi đơn",0,644,156,46,g.start_play)
-	button("Sân tập",166,644,156,46,func(): g.switch_scene(true,true))
+	button("Cài đặt",0,595,156,39,g.options.settings)
+	button("Lịch sử trận",166,595,156,39,func():
+		g.options.history(player_name.text if net.state.is_empty() else net.nickname))
+	label("v"+Updates.version(Updates.read_build()),349,600,124,15,GRAY)
+	play_button("Chơi đơn",0,644,156,46,g.start_play)
+	play_button("Sân tập",166,644,156,46,func(): g.switch_scene(true,true))
 	button("Thoát",332,644,148,46,func(): get_tree().quit())
 	if s.is_empty():
-		label("TỔ ĐỘI ONLINE",25,147,420,23)
-		label("Chọn tên hiển thị để vào sảnh.",25,185,430,16,GRAY,false)
-		player_name=field("Tên của bạn",25,236,430,16)
-		player_name.text=Engine.get_meta("nickname","")
-		player_name.text_submitted.connect(func(_value): connect_now())
-		action=button("TẠO ĐỘI  /  VÀO SẢNH",25,302,430,56,connect_now,true)
-		label("01    Đội từ 1 đến 3 người",25,386,425,17)
-		label("02    Tìm trận hoặc mở phòng custom",25,426,425,17)
-		label("03    Chia sẻ mã để mời bạn bè",25,466,425,17)
-		status("Máy chủ Cloudflare   •   Hai đội đối đầu")
+		login_page()
+		return
+	if s.room!="":
+		label("PHÒNG CUSTOM",25,145,426,23)
+		button("MÃ PHÒNG   "+s.room+"   ⧉",25,194,430,49,func(): copy_code(s.room))
+		label("Có mật khẩu" if s.locked else "Phòng mở",25,249,430,16,GOLD)
+		label("Bấm chỗ trống bên phải để đổi đội.",25,288,430,17)
+		label("Tổ đội ban đầu được giữ khi về sảnh.",25,321,430,15,GRAY,false)
+		if s.host: play_button("BẮT ĐẦU",25,376,430,55,func(): net.send({"op":"start"}),true)
+		else: label("Chờ chủ phòng bắt đầu trận.",25,384,430,17,MINT)
+		if s.leader: button("Đóng phòng" if s.host else "Rời phòng",25,447,430,46,func(): net.send({"op":"cancel"}))
+		else: leave_button()
+		status("Custom không cộng XP hoặc thành tích tài khoản.")
+		return
+	if browsing or creating:
+		custom_page()
 		return
 	label("ĐỘI   %d / 3" % s.members.size(),25,143,180,20)
 	button("Mã đội   "+s.team+"   ⧉",229,139,226,37,func(): copy_code(s.team))
@@ -178,43 +224,117 @@ func refresh():
 		if i<s.members.size():
 			var member=s.members[i]
 			name_tag=member.name+("   •   Bạn" if member.id==s.id else "")
-		label("%02d    " % (i+1)+name_tag,25,186+i*31,284,16,WHITE if i<s.members.size() else GRAY)
-		if i==0: label("ĐỘI TRƯỞNG",331,186,123,13,GOLD)
-	if s.queued or s.room!="":
-		if s.queued:
-			label("ĐANG TÌM ĐỐI THỦ…",25,318,420,21,GOLD)
-			label("Trận sẽ bắt đầu khi có đội khác.",25,356,425,16,GRAY,false)
-		else:
-			button("MÃ PHÒNG   "+s.room+"   ⧉",25,293,430,45,func(): copy_code(s.room))
-			var rivals=[]
-			for m in s.rivals: rivals.append(m.name)
-			label("Chờ đội đối thủ nhập mã phòng…" if rivals.is_empty() else "Đối thủ   /   "+", ".join(rivals),25,348,430,16,GRAY)
-			if s.host and s.leader and not rivals.is_empty():
-				button("BẮT ĐẦU",25,390,430,48,func(): net.send({"op":"start"}),true)
-			elif not s.host: status("Chờ chủ phòng bắt đầu trận.")
-		if s.leader: button("Hủy tìm" if s.queued else "Rời phòng",25,453,430,45,func(): net.send({"op":"cancel"}))
+		label("%02d    " % (i+1)+name_tag,25,183+i*29,300,16,WHITE if i<s.members.size() else GRAY)
+		if i==0: label("ĐỘI TRƯỞNG",331,183,123,13,GOLD)
+	if s.busy:
+		label("Đồng đội vẫn đang trong trận.",25,318,420,20,GOLD)
+		label("Giữ nguyên mã đội và chờ họ về sảnh.",25,356,425,16,GRAY,false)
+		leave_button()
+	elif s.queued:
+		label("ĐANG TÌM ĐỐI THỦ…",25,318,420,21,GOLD)
+		label("Các đội khác có thể vào trước khi cất cánh.",25,356,425,16,GRAY,false)
+		if s.leader: button("Hủy tìm",25,453,430,45,func(): net.send({"op":"cancel"}))
 		else: leave_button()
 	elif s.leader:
-		code=field("Nhập mã",25,296,140,6)
-		button("Vào đội",174,296,130,48,func(): submit("join"))
-		button("Vào phòng",313,296,142,48,func(): submit("enter"))
-		button("TÌM TRẬN",25,362,430,54,func(): net.send({"op":"queue"}),true)
-		button("Tạo custom",25,433,216,48,func(): net.send({"op":"create"}))
-		button("Rời đội" if s.members.size()>1 else "Đổi tên",251,433,204,48,leave)
-		status("Bấm vào mã đội để sao chép và mời bạn.")
+		code=field("Mã đội",25,281,127,6)
+		play_button("Vào đội",162,281,124,48,func(): submit("join"))
+		button("Rời đội" if s.members.size()>1 else "Đăng xuất",296,281,159,48,leave)
+		play_button("TÌM TRẬN THƯỜNG",25,347,430,54,func(): net.send({"op":"queue"}),true)
+		play_button("Tạo custom",25,417,204,48,func(): custom(true))
+		play_button("Danh sách phòng",239,417,216,48,func(): custom(false))
+		label("Tối đa 10 đội    /    1–3 người mỗi đội",25,475,420,14,GRAY,false)
 	else:
 		label("Đang chờ đội trưởng chọn trận.",25,329,430,18,GOLD)
 		leave_button()
+	if s.profile!=null:
+		status("%s    •    %d XP    •    %d thắng / %d trận" % [s.profile.name,s.profile.xp,s.profile.wins,s.profile.matches])
+	else: status("Chơi khách   •   Đăng nhập để tích lũy XP.")
+
+func login_page():
+	label("VÀO KHE GIÓ",25,142,420,22)
+	for i in 3:
+		var mode=["login","register","guest"][i]
+		var tab=button(["Đăng nhập","Đăng ký","Chơi khách"][i],25+i*146,192,138,39,change_mode.bind(mode))
+		if mode==auth:
+			tab.add_theme_stylebox_override("normal",style(Color("206451")))
+			tab.add_theme_color_override("font_color",MINT)
+	player_name=field("Tên hiển thị" if auth=="guest" else "Tên tài khoản",25,251,430,16)
+	player_name.text=Engine.get_meta("nickname",g.options.cfg.get_value("local","last",""))
+	if auth=="guest":
+		label("Chơi nhanh, không tích lũy XP.",25,316,420,17,GRAY,false)
+		player_name.text_submitted.connect(func(_value): connect_now())
+	else:
+		secret=field("Mật khẩu  •  8–96 ký tự",25,314,430,96)
+		secret.secret=true
+		player_name.text_submitted.connect(func(_value): secret.grab_focus())
+		secret.text_submitted.connect(func(_value): connect_now())
+	var titles={"guest":"VÀO SẢNH","login":"ĐĂNG NHẬP","register":"TẠO TÀI KHOẢN"}
+	action=play_button(titles[auth],25,383,430,56,connect_now,true)
+	label("Tên gồm 3–16 ký tự A–Z, 0–9 hoặc dấu gạch dưới." if auth!="guest" else "Bấm Đăng ký để lưu thành tích đấu thường.",25,456,430,15,GRAY,false)
+	status("Tối đa 10 đội   •   30 người chơi" if can_play() else "Cần xác nhận bản mới nhất trước khi chơi.",not can_play())
+
+func change_mode(mode):
+	if net.socket: return
+	if is_instance_valid(player_name): Engine.set_meta("nickname",player_name.text)
+	auth=mode
+	refresh()
+
+func connect_now():
+	if not can_play() or net.socket: return
+	var value=""
+	if auth!="guest":
+		value=secret.text
+		if value.length()<8 or player_name.text.strip_edges().length()<3:
+			status("Tên cần ít nhất 3 ký tự, mật khẩu cần ít nhất 8.",true)
+			return
+		secret.clear()
+	net.connect_player(player_name.text,auth,value)
+
+func custom(create):
+	creating=create
+	browsing=not create
+	offset=0
+	rooms=[]
+	selected_room=""
+	refresh()
+	if browsing: net.send({"op":"rooms"})
+
+func custom_page():
+	label("TẠO PHÒNG CUSTOM" if creating else "VÀO PHÒNG CUSTOM",25,145,430,22)
+	label("Không cộng XP hoặc thành tích đấu thường.",25,182,430,15,GRAY,false)
+	if creating:
+		label("Phòng hiển thị trong danh sách công khai.",25,239,430,16,WHITE,false)
+	else:
+		code=field("Chọn phòng hoặc nhập mã",25,225,430,6)
+		code.text=selected_room
+	secret=field("Mật khẩu phòng  •  Có thể để trống",25,292,430,32)
+	secret.secret=true
+	secret.text_submitted.connect(func(_value): submit_room())
+	play_button("TẠO PHÒNG" if creating else "VÀO PHÒNG",25,361,430,56,submit_room,true)
+	button("Quay lại",25,439,430,45,func():
+		if browsing: net.send({"op":"rooms","watch":false})
+		browsing=false
+		creating=false
+		refresh())
+	status("Chia tối đa 30 người vào 10 đội." if creating else "Bấm một phòng trong danh sách để chọn.")
+
+func submit_room():
+	if not can_play(): return
+	if creating: net.send({"op":"create","password":secret.text})
+	else: submit("enter")
+	secret.clear()
+
+func submit(op):
+	if not can_play(): return
+	if code.text.strip_edges().length()!=6:
+		status("Nhập mã gồm 6 ký tự.",true)
+		return
+	var packet={"op":op,"code":code.text.strip_edges().to_upper()}
+	if op=="enter" and browsing: packet.password=secret.text
+	net.send(packet)
 
 func leave_button():
 	button("Rời đội",25,453,430,45,leave)
-
-func connect_now():
-	net.connect_player(player_name.text)
-
-func submit(op):
-	if code.text.strip_edges().length()!=6: status("Nhập mã gồm 6 ký tự.",true)
-	else: net.send({"op":op,"code":code.text.strip_edges().to_upper()})
 
 func leave():
 	if net.state.members.size()==1:
@@ -225,3 +345,89 @@ func leave():
 func copy_code(value):
 	DisplayServer.clipboard_set(value)
 	status("Đã sao chép mã "+value)
+
+func rooms_received(data):
+	if not browsing: return
+	rooms=data
+	render_rooms()
+
+func choose_room(row):
+	selected_room=row.code
+	code.text=row.code
+	secret.clear()
+	if row.locked:
+		secret.grab_focus()
+		status("Nhập mật khẩu phòng "+row.code+".")
+	else: submit_room()
+
+func room_button(title,x,y,w,h,callback):
+	var b=button(title,x,y,w,h,callback)
+	b.reparent(room_panel,false)
+	b.clip_text=true
+	return b
+
+func room_label(title,x,y,w,pt=16,tint=WHITE):
+	var l=label(title,x,y,w,pt,tint)
+	l.reparent(room_panel,false)
+
+func render_rooms():
+	for node in room_panel.get_children():
+		room_panel.remove_child(node)
+		node.queue_free()
+	var s=net.state
+	if s.is_empty() or (not browsing and s.room==""): return
+	var bg=Panel.new()
+	room_panel.add_child(bg)
+	bg.add_theme_stylebox_override("panel",style(Color("0c1e29f9")))
+	bg.size=Vector2(716,614)
+	if browsing: render_list()
+	else: render_seats(s)
+
+func paginate(delta):
+	offset+=delta
+	render_rooms()
+
+func render_list():
+	room_label("DANH SÁCH PHÒNG",22,18,425,21)
+	room_button("Làm mới",552,15,143,38,func(): net.send({"op":"rooms"}))
+	for pair in [["MÃ PHÒNG",22],["CHỦ PHÒNG",141],["SỐ NGƯỜI",365],["BẢO MẬT",480]]:
+		room_label(pair[0],pair[1],68,125,13,MINT)
+	offset=clampi(offset,0,maxi(0,floori((rooms.size()-1)/8.0)*8))
+	if rooms.is_empty(): room_label("Chưa có phòng. Hãy tạo phòng đầu tiên.",54,238,610,19,GRAY)
+	for i in mini(8,rooms.size()-offset):
+		var row=rooms[i+offset]
+		var y=107+i*55
+		room_label(row.code,22,y,108,17,GOLD)
+		room_label(row.host,141,y,212)
+		room_label("%d / %d" % [row.count,row.max],365,y,102)
+		room_label("Có khóa" if row.locked else "Mở",480,y,104,15,GRAY)
+		var full=row.count>=row.max
+		var b=room_button("Đầy" if full else "Vào",596,y-4,99,38,choose_room.bind(row))
+		b.disabled=full
+	if offset>0: room_button("Trang trước",20,553,157,40,paginate.bind(-8))
+	if offset+8<rooms.size(): room_button("Trang sau",538,553,157,40,paginate.bind(8))
+	room_label("%d phòng" % rooms.size(),314,561,149,15,GRAY)
+
+func render_seats(s):
+	var count=30-s.slots.count(null)
+	room_label("CHỌN ĐỘI    /    "+s.room,21,10,450,20)
+	room_label("%d / 30   NGƯỜI" % count,534,10,166,17,GOLD)
+	for side in 10:
+		var x=17+345*(side/5)
+		var y=47+(side%5)*112
+		var group=s.slots.slice(side*3,side*3+3)
+		room_label("ĐỘI %02d    •    %d / 3" % [side+1,3-group.count(null)],x,y,315,14,MINT)
+		for j in 3:
+			var slot=side*3+j
+			var member=group[j]
+			var row_y=y+27+j*27
+			if member==null:
+				var b=room_button("+    Vào vị trí trống",x,row_y,335,25,choose_seat.bind(slot))
+				b.add_theme_font_size_override("font_size",13)
+				b.add_theme_color_override("font_color",GRAY)
+			else:
+				var mine=member.id==s.id
+				room_label("   "+member.name+("    •    Bạn" if mine else ""),x,row_y-3,328,15,GOLD if mine else WHITE)
+
+func choose_seat(index):
+	net.send({"op":"seat","index":index})

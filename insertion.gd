@@ -1,8 +1,12 @@
 extends Node3D
 
 # The server starts the flight and assigns an exit point on the same route to each jumper.
-const FROM=Vector3(-150,94,0)
-const TO=Vector3(54,94,0)
+var route_start=Vector3.ZERO
+var route_end=Vector3.ZERO
+
+func route(rule):
+	route_start=Vector3(rule.from,205,0)
+	route_end=Vector3(rule.to,205,0)
 var phase="ground"
 var g
 var roster=[]
@@ -14,12 +18,15 @@ var rotors=[]
 var height=0.0
 var opening=0.0
 var requested=false
+var auto_glide=false
+var glide_target=Vector3.ZERO
 var canopy
 var timer=0.0
 
 func setup(game,packet):
 	g=game
 	roster=packet.roster
+	route(packet.rule)
 	phase="waiting"
 	wait_left=packet.wait
 	duration=packet.flight
@@ -91,7 +98,7 @@ static func make_canopy(parent,w):
 func board(offset):
 	phase="plane"
 	elapsed=offset
-	plane.position=FROM.lerp(TO,elapsed/duration)
+	plane.position=route_start.lerp(route_end,elapsed/duration)
 	plane.visible=true
 	g.gear.visible=true
 	g.zone.refresh_wall()
@@ -109,7 +116,11 @@ func jump():
 
 func exit_plane(progress):
 	phase="chute"
-	g.body.position=FROM.lerp(TO,progress)+Vector3(-3,-2.4,(g.spawn_id-2.5)*0.77)
+	auto_glide=progress>=1.0
+	# Spread unattended squads across the last section of the route.
+	var scale_factor=g.net.rule.radius/580.0
+	glide_target=Vector3(route_end.x-(90+120*(g.net.side%2))*scale_factor,0,(floori(g.net.side/2.0)-2)*107.0*scale_factor)
+	g.body.position=route_start.lerp(route_end,progress)+Vector3(-3,-2.4,(g.spawn_id%3-1)*0.77+(g.net.side-4.5)*3.0)
 	g.body.velocity=Vector3(12,-3,0)
 	g.body.visible=true
 	g.rig.parachuting=true
@@ -129,7 +140,7 @@ func update(dt):
 		return
 	elapsed+=dt
 	if plane.visible:
-		plane.position=FROM.lerp(TO,elapsed/duration)
+		plane.position=route_start.lerp(route_end,elapsed/duration)
 		plane.position.y+=0.36*sin(elapsed*1.7)
 		for rotor in rotors: rotor.rotate_x(dt*39)
 		if elapsed>duration+7: plane.visible=false
@@ -149,7 +160,12 @@ func descend(dt):
 	body.rotation.y=g.yaw
 	opening=minf(1,opening+dt*1.7)
 	var lift=smoothstep(0,1,opening)
-	var target=body.basis*Vector3(axis.x,0,axis.y).normalized()*11
+	if not axis.is_zero_approx(): auto_glide=false
+	var target=body.basis*Vector3(axis.x,0,axis.y).normalized()*14
+	if auto_glide:
+		var offset=glide_target-body.position
+		offset.y=0
+		target=offset.limit_length(14.0)
 	body.velocity.x=move_toward(body.velocity.x,target.x,dt*16)
 	body.velocity.z=move_toward(body.velocity.z,target.z,dt*16)
 	body.velocity.y=move_toward(body.velocity.y,-lerpf(14,7.5,lift),dt*21)

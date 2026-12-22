@@ -406,8 +406,9 @@ func verify_models():
 	check(k.ground[k.stacks.keys()[0]].has_node("ammo3"),"dropped grenade mesh")
 
 func reveal(id):
-	if DisplayServer.get_name()=="headless": return
-	await RenderingServer.frame_post_draw
+	var headless=DisplayServer.get_name()=="headless"
+	if headless: await frames(2)
+	else: await RenderingServer.frame_post_draw
 	if g.hud.buttons.has(id): return
 	var column=0 if id in g.gear.nearby() else 1
 	var values=g.gear.nearby() if column==0 else g.hud.bag_rows()
@@ -417,7 +418,8 @@ func reveal(id):
 	ev.position=g.hud.regions[column].get_center()
 	for step in values.size():
 		g._input(ev)
-		await RenderingServer.frame_post_draw
+		if headless: await frames(2)
+		else: await RenderingServer.frame_post_draw
 		if g.hud.buttons.has(id): return
 
 func click_item(id):

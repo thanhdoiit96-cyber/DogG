@@ -6,5 +6,6 @@ build/
 server/node_modules/
 server/.wrangler/
 server/guns.json
+server/build.json
 server/.dev.vars*
 .env*

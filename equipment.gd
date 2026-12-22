@@ -199,12 +199,14 @@ func scatter():
 		var pick=0 if cache_index==0 else rng.randi_range(0,decks[slot].size()-1)
 		var v=decks[slot].pop_at(pick)
 		var key=models.key(models.HELD[slot],v)
+		var online_deck=g.online and not g.net.plan.is_empty()
+		if online_deck: key=g.net.plan[cache_index*5]
 		var p=g.Weapons.get_stats(key)
 		stash(key,pos,p.capacity)
 		stash(RESERVES[p.pool],pos+Vector3(0.77,0,0.45),p.capacity*2)
-		stash(wear[cache_index%wear.size()],pos+Vector3(-0.77,0,0.43))
-		stash(mods[cache_index%mods.size()],pos+Vector3(0.76,0,-0.46))
-		stash(supplies[cache_index%3],pos+Vector3(-0.76,0,-0.46),1)
+		stash(g.net.plan[cache_index*5+2] if online_deck else wear[cache_index%wear.size()],pos+Vector3(-0.77,0,0.43))
+		stash(g.net.plan[cache_index*5+3] if online_deck else mods[cache_index%mods.size()],pos+Vector3(0.76,0,-0.46))
+		stash(g.net.plan[cache_index*5+4] if online_deck else supplies[cache_index%3],pos+Vector3(-0.76,0,-0.46),1)
 		cache_index+=1
 	for i in g.world.spawns.size():
 		var p=g.world.spawns[i]-Vector3.UP*0.06
@@ -755,6 +757,7 @@ func attach(source_id,gun):
 func use_item(id):
 	if not bag.has(id): return pickup(id)
 	if id=="aid" or id=="rounds":
+		if g.online: g.net.send({"op":"open","item":id})
 		if id=="aid": g.kits+=2
 		else: g.reserve[0]+=60
 		bag.erase(id)

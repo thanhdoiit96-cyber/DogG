@@ -89,10 +89,11 @@ func launch():
 		timer=2.0
 		return
 	landing=SITES[site%SITES.size()]
-	if g.survival:
+	if g.online:
+		landing=g.world.drops[0]
+	elif g.survival:
 		var best=INF
 		var rng=RandomNumberGenerator.new()
-		if g.online: rng.seed=g.match_seed+site
 		for p in g.world.drops:
 			var score=Vector2(p.x,p.z).distance_to(g.zone.next_center)+rng.randf_range(0,180)
 			if score<best:

@@ -74,13 +74,14 @@ func plan():
 	clock=PHASES[phase][1]
 	moving=false
 	if g.online:
-		center=Vector2(-48,0)
+		var rule=g.net.rule
+		center=Vector2.ZERO
 		start=center
 		next_center=center
-		initial=[115,90,68,48,32,20,11][phase]
+		initial=rule.edges[phase]
 		radius=initial
-		next_radius=[90,68,48,32,20,11,0][phase]
-		clock=25 if phase==0 else 12
+		next_radius=rule.edges[phase+1]
+		clock=rule.wait if phase==0 else rule.rest
 		refresh_wall()
 		return
 	for i in 30:
@@ -100,17 +101,30 @@ func refresh_wall():
 func player():
 	return Vector2(g.body.position.x,g.body.position.z)
 
+func sync_online(elapsed):
+	if not g.online or elapsed<0: return
+	var rule=g.net.rule
+	var period=rule.move+rule.rest
+	phase=clampi(floori((elapsed-rule.wait+rule.rest)/period),0,6)
+	plan()
+	var left=rule.wait+phase*period-elapsed
+	moving=left<=0
+	clock=maxf(0,left+rule.move if moving else left)
+	if moving:
+		radius=lerpf(initial,next_radius,1.0-clock/rule.move)
+	refresh_wall()
+
 func update(dt):
 	if won or g.hp<=0: return
 	clock=maxf(0,clock-dt)
 	var spec=PHASES[phase]
 	if moving:
-		var f=1-clock/(18.0 if g.online else spec[2])
+		var f=1-clock/(g.net.rule.move if g.online else spec[2])
 		center=start.lerp(next_center,f)
 		radius=lerpf(initial,next_radius,f)
 		refresh_wall()
 	outside=player().distance_to(center)>radius or (g.online and radius<=0)
-	if outside:
+	if outside and not g.online:
 		hurt_clock+=dt
 		while hurt_clock>=1 and g.hp>0:
 			hurt_clock-=1
@@ -121,7 +135,7 @@ func update(dt):
 	if clock>0 or g.hp<=0: return
 	if not moving:
 		moving=true
-		clock=18.0 if g.online else spec[2]
+		clock=g.net.rule.move if g.online else spec[2]
 		g.tell("VÒNG BO ĐANG THU")
 	elif phase+1<PHASES.size():
 		phase+=1
@@ -143,7 +157,7 @@ func map_input(event):
 	var pos=null
 	if event.button_index==MOUSE_BUTTON_LEFT:
 		var point=(event.position-r.get_center())/r.size.x
-		point=center+point*260.0 if g.online else point*1200.0
+		point*=1200.0
 		pos=[snappedf(point.x,0.1),snappedf(point.y,0.1)]
 	elif event.button_index!=MOUSE_BUTTON_RIGHT: return
 	if g.online: g.net.send({"op":"mark","at":pos})
@@ -177,28 +191,21 @@ func waypoints(h):
 		h.txt("%s   %d m" % [pin.tag,roundi(pin.point.distance_to(player()))],p.x,p.y-30,14,pin.color,0.5,true,true)
 
 func map_pos(v,r):
-	if g.online:
-		var offset=(v-center).clamp(Vector2(-130,-130),Vector2(130,130))
-		return r.get_center()+offset*(r.size.x/260.0)
 	return r.get_center()+v*(r.size.x/1200.0)
 
 func draw_map(h,r,big):
-	var scale_map=r.size.x/(260.0 if g.online else 1200.0)
+	var scale_map=r.size.x/1200.0
 	var w=g.world
-	if g.online:
-		var scale_px=w.overview.get_size().x/1200.0
-		h.draw_texture_rect_region(w.overview,r,Rect2((center+Vector2(470,470))*scale_px,Vector2(260,260)*scale_px))
-	else: h.draw_texture_rect(w.overview,r,false)
+	h.draw_texture_rect(w.overview,r,false)
 	for j in range(1,6):
 		var a=j*r.size.x/6
 		h.box(r.position.x+a,r.position.y,1,r.size.y,Color("ffffff24"))
 		h.box(r.position.x,r.position.y+a,r.size.x,1,Color("ffffff24"))
 	for v in w.builds:
-		if g.online and v.distance_to(center)>130: continue
 		var p=map_pos(v,r)
 		var size=5 if big else 2
 		h.box(p.x-size*0.5,p.y-size*0.5,size,size,Color("e2b36f"))
-	if big and not g.online:
+	if big:
 		for site in w.SITES:
 			var p=map_pos(Vector2(site[1],site[2]),r)
 			h.txt(site[0],p.x,p.y-24,14,PALE,0.5,true,true)
@@ -209,8 +216,8 @@ func draw_map(h,r,big):
 		h.draw_arc(pos,9 if big else 5,0,TAU,24,h.RED,2.4,true)
 	if g.online:
 		if g.flight.phase in ["waiting","plane"]:
-			var from=map_pos(Vector2(g.flight.FROM.x,0),r)
-			var to=map_pos(Vector2(g.flight.TO.x,0),r)
+			var from=map_pos(Vector2(g.flight.route_start.x,0),r)
+			var to=map_pos(Vector2(g.flight.route_end.x,0),r)
 			h.draw_dashed_line(from,to,h.GOLD,2,6)
 			h.draw_colored_polygon(PackedVector2Array([to+Vector2(6,0),to+Vector2(-4,5),to+Vector2(-4,-5)]),h.GOLD)
 		for peer in g.net.peers.values():
@@ -261,7 +268,7 @@ func draw(h):
 		draw_map(h,map_rect(),true)
 		var tx=left+670
 		h.txt("KHE GIÓ",tx,top+64,31,h.GOLD)
-		h.txt("Chợ Đồi    •    260 × 260 m" if g.online else "1,2 × 1,2 km    •    10 khu vực",tx,top+95,16,PALE)
+		h.txt("1,2 × 1,2 km    •    %d còn sống" % g.net.alive if g.online else "1,2 × 1,2 km    •    10 khu vực",tx,top+95,16,PALE)
 		h.txt("VÒNG %d / %d" % [phase+1,PHASES.size()],tx,top+161,18,BLUE)
 		h.txt(time_text,tx,top+215,42,PALE)
 		h.txt("Đang thu bo" if moving else "Chờ thu bo",tx,top+245,17,PALE)

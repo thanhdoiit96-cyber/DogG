@@ -375,12 +375,12 @@ func explode(p,slot,remote=false,ally=false):
 		if aim.distance_to(p)<6 and ray(p,aim,1).is_empty():
 			damage_target(i,int((6-aim.distance_to(p))*37))
 	var center=g.body.position+Vector3.UP*0.65
-	if not ally and center.distance_to(p)<6 and ray(p,center,1).is_empty():
+	if not g.online and not ally and center.distance_to(p)<6 and ray(p,center,1).is_empty():
 		hurt(p,int((6-center.distance_to(p))*22))
 
 func hurt(from,amount,head=false):
 	if g.hp<=0: return
-	g.hp=maxi(0,g.hp-g.gear.protect(amount,head))
+	if not g.online: g.hp=maxi(0,g.hp-g.gear.protect(amount,head))
 	player_flash=0.45
 	var dir=g.body.to_local(from)
 	direction=atan2(dir.x,-dir.z)

@@ -1,29 +1,52 @@
-# Red Mesa • Khe Gió 2.1.2
+# Red Mesa • Khe Gió 2.3.0
 
 Game bắn súng low poly trên Windows 64-bit. Giải nén **RedMesa-Online-Windows.zip** và mở **RedMesa.exe**. Nếu đang ở thư mục dự án, dùng **build/RedMesa/RedMesa.exe**. Bản chơi độc lập, không cần cài Godot hay đăng nhập Cloudflare.
 
 ## Cập nhật game
 
+**Từ 2.2.0, cần kết nối mạng khi vào sảnh để kiểm tra phiên bản trước khi chơi**, kể cả chơi đơn và sân tập. Nếu máy chủ có bản mới, các nút chơi sẽ khóa cho đến khi bạn cập nhật và mở lại game. Chơi đơn và sân tập chạy trên máy sau khi kiểm tra thành công.
+
 Từ bản Windows 2.1.1, game tự kiểm tra phiên bản khi mở màn hình chính. Nếu bạn đang dùng bản cũ chưa có nút kiểm tra, hãy giải nén bản mới một lần rồi mở **RedMesa.exe** trong thư mục mới. Bạn có thể giữ nguyên lối tắt đến tệp này cho những lần cập nhật sau.
 
 1. Khi góc trên bên phải hiện bản mới và dung lượng, chọn **Cập nhật**. Game chỉ tải gói dữ liệu và mã trò chơi.
 2. Khi tải xong, bấm **Mở lại game**. Bạn cũng có thể đóng game và mở lại sau. Game không tự khởi động lại giữa trận.
-3. Nếu mất kết nối, bấm **Thử lại** hoặc chơi bản hiện tại. Muốn kiểm tra lại thủ công, bấm **Kiểm tra** ở màn hình nhập tên.
+3. Nếu mất kết nối, kết nối lại rồi bấm **Thử lại**. Muốn kiểm tra lại thủ công, bấm **Kiểm tra** ở màn hình nhập tên.
 
 Game xác minh chữ ký và nội dung gói trước khi nạp. Bản cập nhật chỉ trở thành bản mặc định sau khi mở được sảnh. Nếu gặp sự cố khi khởi động, mở lại game. Có thể bỏ qua các gói đã tải bằng lệnh `.\RedMesa.exe -- --safe-mode` trong PowerShell tại thư mục game. Dữ liệu cập nhật nằm tại `%APPDATA%\Godot\app_userdata\Red Mesa\updates-g47` và được dùng chung cho các bản tương thích của cùng tài khoản Windows.
 
 ## Chơi online
 
-Tất cả người chơi cần dùng bản mới hỗ trợ giao thức v2. Thoát bản cũ trước khi vào sảnh mới.
+Tất cả người chơi cần dùng bản mới hỗ trợ giao thức v4. Đấu thường và custom đều giới hạn **10 đội, 1–3 người mỗi đội, tối đa 30 người**. Đội cuối cùng còn người sống giành chiến thắng.
 
-1. Nhập tên và bấm **Tạo đội / Vào sảnh**. Bạn có thể tìm trận một mình. Muốn chơi cùng bạn bè, bấm **Mã đội** để sao chép. Bạn bè nhập mã 6 ký tự rồi chọn **Vào đội**. Tối đa ba người mỗi đội.
-2. Đội trưởng bấm **Tìm trận** để gặp đội khác đang chờ. Hai đội có thể khác số người. Khi chưa có đối thủ, có thể hủy tìm.
-3. Để đấu riêng, đội trưởng chọn **Tạo custom**, sao chép **Mã phòng** gửi cho đội trưởng đối phương. Bên kia chọn **Vào phòng**. Chủ phòng bấm **Bắt đầu** khi cả hai đội đã sẵn sàng. Người muốn cùng phe dùng mã đội.
-4. Cả hai đội vào **sảnh chờ 15 giây**. Bạn được chạy, xem tuyến bay và đánh dấu điểm đáp. Chưa thể nhặt đồ hoặc gây sát thương. Khi hết giờ, mọi người cùng lên máy bay qua Chợ Đồi.
+1. Chọn **Đăng ký** để tạo tài khoản bằng tên 3–16 ký tự gồm chữ cái tiếng Anh, số hoặc dấu gạch dưới và mật khẩu 8–96 ký tự. Tên không phân biệt chữ hoa và chữ thường. Dùng **Đăng nhập** khi quay lại. Chưa hỗ trợ khôi phục mật khẩu. **Chơi khách** cho phép vào trận ngay, tên trong đội có dấu · ở đầu và không tích lũy XP.
+2. Sao chép **Mã đội** để mời bạn bè. Bạn bè nhập mã rồi chọn **Vào đội**. Đội trưởng bấm **Tìm trận thường**. Hai đội đầu tiên mở sảnh chờ 15 giây. Các đội khác có thể được ghép vào cho tới khi đủ 10 đội hoặc máy bay cất cánh.
+3. Chọn **Tạo custom**, đặt mật khẩu phòng nếu muốn và bấm **Tạo phòng**. Phòng xuất hiện trong **Danh sách phòng** cùng mã, chủ phòng, số người hiện có trên 30 và trạng thái khóa. Đội trưởng khác có thể bấm **Vào** hoặc nhập mã phòng. Với phòng khóa, nhập mật khẩu rồi bấm **Vào phòng**. Người biết mã tổ đội cũng phải qua bước kiểm tra mật khẩu khi đội đã ở trong phòng.
+4. Trong phòng custom, bấm một vị trí trống để chuyển vào đội mình chọn. Khi có ít nhất hai đội, chủ phòng bấm **Bắt đầu** để chốt danh sách. Sau trận, mọi người về tổ đội ban đầu. Trong sảnh chờ, có thể chạy, xem tuyến bay và đánh dấu điểm đáp. Từ khi máy bay cất cánh, chỉ người đã có mặt trong trận mới được kết nối lại.
 5. Nhấn **M** để mở bản đồ. **Chuột trái** đặt hoặc dời ping, **chuột phải** xóa ping của bạn. Mỗi thành viên có một màu. Chỉ bạn và đồng đội thấy điểm đánh dấu trên bản đồ, bản đồ nhỏ và trong cảnh 3D. Nhấn **M** hoặc **Esc** để đóng bản đồ.
-6. Trong 12 giây bay, nhấn **Space** để nhảy. Nếu đang xem bản đồ, đóng bản đồ trước. Cuối tuyến máy bay tự thả người còn lại. Dù tự bung, dùng **WASD** và chuột để lái. Từ khi chạm đất, nhấn **F** nhặt đồ, **Tab** để chọn đồ. Tên màu xanh là đồng đội. Đạn và lựu đạn không gây sát thương cho đồng đội.
+6. Trong 12 giây bay, nhấn **Space** để nhảy. Nếu đang xem bản đồ, đóng bản đồ trước. Cuối tuyến, game tự thả những người còn trên máy bay và hướng dù của từng đội tới các vị trí khác nhau cho đến khi bạn tự lái. Dù tự bung, dùng **WASD** và chuột để lái. Từ khi chạm đất, nhấn **F** nhặt đồ, **Tab** để chọn đồ. Tên màu xanh là đồng đội. Đạn và lựu đạn không gây sát thương cho đồng đội.
 7. Khi hạ đối thủ, đến gần hòm mang tên họ. Nhấn **F** hoặc **Tab** để mở hòm. Bấm khẩu súng muốn lấy để đưa vào ô trống và cầm ngay. Nếu đã đầy ô, kéo khẩu đó vào ô **1**, **2** hoặc **3** để thay súng. Khẩu cũ rơi xuống đất. Nhấn **Q** hoặc bấm nút cạnh tên hòm để chuyển giữa các hòm gần bạn và mặt đất. Đóng kho bằng **Tab** để tiếp tục chiến đấu. Mũ và giáp giữ độ bền sau đòn cuối, món đã vỡ không xuất hiện. Súng giữ đạn đã nạp, chế độ bắn và phụ kiện. Phụ kiện trùng với món đã mang sẽ rơi cạnh bạn. Đạn dự trữ, thuốc và vật phẩm rời giữ số lượng còn lại. Chỉ đội đối phương của người bị hạ mới nhặt được hòm. Đội thắng có thêm **45 giây** để nhặt đồ sau lần hạ cuối. Trang bị không chuyển sang trận mới.
-8. Mở kho, xem danh mục hay nhấn **Esc** trong trận online vẫn chịu sát thương và bo vẫn thu. **Esc** rồi **X** để rời trận về sảnh. **Enter** để về sảnh khi đã bị hạ hoặc có kết quả. Mất kết nối tính như rời trận. Mỗi trận mới cần lập lại đội.
+8. Trận online vẫn chạy khi mở kho, bản đồ hoặc menu. Nhấn **Esc** rồi **X** để rời trận. Khi chiến thắng, bạn có 45 giây nhặt đồ, hoặc nhấn **Enter** để xem bảng kết quả ngay. Từ bảng kết quả, nhấn **Enter** để về sảnh. Đội giữ mã và thành viên. Đội trưởng có thể tìm trận tiếp khi mọi người đã về.
+9. Khi mạng gián đoạn, giữ game mở. Game tự thử kết nối lại trong 30 giây. Nhân vật vẫn có thể bị hạ. Đóng game, hết hạn giữ chỗ hoặc máy chủ khởi động lại có thể làm mất phiên.
+
+## Bản đồ Khe Gió online
+
+Bản đồ hiển thị đủ 1,2 × 1,2 km. Máy chủ chốt bán kính bo đầu, thời gian chờ và tuyến bay theo số người có mặt khi máy bay cất cánh. Số người còn sống bao gồm bạn và các đồng đội đang sống.
+
+| Số người | Bán kính ban đầu | Chờ thu bo từ lúc cất cánh |
+| --- | --- | --- |
+| 2 | 340 m | 65 giây |
+| 9 | 400 m | 73 giây |
+| 16 | 460 m | 80 giây |
+| 23 | 520 m | 88 giây |
+| 30 | 580 m | 95 giây |
+
+## Thành tích và cài đặt
+
+- Tài khoản được cộng 10 XP mỗi lần hạ gục, 5 XP mỗi lần hỗ trợ và 30 XP nếu thắng trận thường. Cần ở lại đến khi máy chủ công bố kết quả. **Trận custom không cộng XP, số trận hay số trận thắng vào tài khoản.** Dòng Custom trong lịch sử là bản ghi trên máy.
+
+- Trong trận, số hạ gục và hỗ trợ nằm bên trái. Thông báo hạ gục hiện cạnh bản đồ nhỏ. Người gây đòn kết liễu được tính một lần hạ gục. Đồng đội khác gây sát thương cho đối thủ đó trong 15 giây trước đòn cuối được tính hỗ trợ. Bo và tự gây sát thương không tính hạ gục.
+- Bảng kết quả hiển thị thời lượng, số hạ gục, hỗ trợ và sát thương thực tế của từng thành viên. **Lịch sử trận** ở sảnh lưu tối đa 50 trận online gần nhất theo tên trên máy này. Nếu về sảnh sớm, lịch sử ghi nhận tình trạng lúc rời trận. Hai người dùng cùng tên trên cùng hồ sơ Windows sẽ dùng chung lịch sử.
+- Mở **Cài đặt** từ sảnh hoặc nhấn **Esc** rồi **O** trong trận. Có thể chỉnh âm lượng, độ nhạy chuột, toàn màn hình, đồng bộ dọc, khử răng cưa và thông báo hạ gục. Lựa chọn và lịch sử được lưu trong `user://preferences.cfg`.
 
 ## Trang bị đầu trận
 
@@ -159,17 +182,19 @@ Chế độ sinh tồn dùng vòng bo làm thử thách. Sân tập có tám bia
 
 ## Máy chủ Cloudflare
 
-Máy khách Windows kết nối tới `wss://red-mesa-khe-gio.thanhdoi-it96.workers.dev/v2`. Kiểm tra HTTP tại [trang trạng thái](https://red-mesa-khe-gio.thanhdoi-it96.workers.dev/health). Đây là dịch vụ WebSocket cho game Windows. Địa chỉ này không chứa bộ cài hay game chạy trong trình duyệt.
+Máy khách Windows kết nối tới `wss://red-mesa-khe-gio.thanhdoi-it96.workers.dev/v4`. Kiểm tra HTTP tại [trang trạng thái](https://red-mesa-khe-gio.thanhdoi-it96.workers.dev/health). Đây là dịch vụ WebSocket cho game Windows. Địa chỉ này không chứa bộ cài hay game chạy trong trình duyệt.
 
-Một Durable Object giữ sảnh và các trận trong bộ nhớ. Giới hạn hiện tại là 96 kết nối, mỗi phiên tối đa 30 phút. Máy chủ ghép đội, tính giờ lên máy bay, phân phối ping đúng phe, cấp quyền nhặt đồ, kiểm tra phe, nhịp bắn, số viên và giới hạn tầm bắn, tra sát thương từ weapons.gd và quyết định đội thắng. Máy khách còn tính di chuyển, va chạm, giáp và máu. Phù hợp chơi thử với bạn bè. Chưa có chống gian lận toàn diện, tài khoản, lưu tiến độ hoặc kết nối lại giữa trận. Triển khai lại Worker có thể ngắt các phiên. Kết nối WebSocket sử dụng tài nguyên theo thời gian hoạt động, cần theo dõi mức sử dụng trên Cloudflare.
+Một Durable Object giữ tối đa 96 phiên trong bộ nhớ. Máy chủ đối chiếu phiên bản, giữ chỗ khi mất mạng, quản lý đội, lịch bay, nhặt đồ, trang bị, đạn theo cỡ, giáp, máu, hồi máu, sát thương bo và kết quả. Máy chủ kiểm tra tốc độ di chuyển, nhịp bắn, tầm đạn và vật cản tĩnh. Máy khách vẫn tính đường đạn chi tiết, vùng trúng và chuyển động. Kiểm tra này có giới hạn, nhất là với độ trễ cao, cửa sổ, góc nghiêng và vật cản di động. Tài khoản, XP, số trận và số trận thắng được lưu bằng SQLite của Durable Object `khe-gio-accounts`. Giữ nguyên tên này khi nâng phiên bản để giữ dữ liệu người chơi. Lịch sử chi tiết thuộc máy cục bộ. Triển khai lại Worker có thể ngắt các phiên. Theo dõi mức sử dụng Cloudflare khi có nhiều kết nối.
 
-Quản trị viên có thể chạy các lệnh sau trong **server/** với Node.js 24. `npm.cmd ci` cài phiên bản Wrangler đã khóa. `npm.cmd test` tạo danh mục súng rồi chạy bài kiểm thử cục bộ. `npm.cmd run dev` chạy Worker thử nghiệm cục bộ. `npm.cmd run deploy` cập nhật Worker thật trên tài khoản Wrangler hiện tại. Khi chuyển miền, cập nhật ENDPOINT trong online.gd và xuất lại game. `node --use-system-ca smoke.js` kiểm tra phòng riêng trực tuyến. `queue-smoke.js` dùng hàng chờ thật nên chỉ chạy khi máy chủ thử nghiệm đang trống. Cả hai nhận URL WebSocket thay thế qua đối số đầu tiên.
+Sau khi thay đổi vị trí vật phẩm hoặc hình va chạm, chạy `godot --headless --path . --script tools/online_map.gd` để cập nhật **server/layout.json**. Danh mục súng và số phiên bản máy chủ lấy từ **weapons.gd** và **release.txt** qua **server/catalog.js**. Mỗi lần tăng phiên bản cần triển khai cả hai Worker.
+
+Quản trị viên có thể chạy các lệnh sau trong **server/** với Node.js 24. `npm.cmd ci` cài phiên bản Wrangler đã khóa. `npm.cmd test` tạo danh mục súng rồi chạy bài kiểm thử cục bộ. `npm.cmd run dev` chạy Worker thử nghiệm cục bộ. `npm.cmd run deploy` cập nhật Worker thật trên tài khoản Wrangler hiện tại. Khi chuyển miền, cập nhật ENDPOINT trong online.gd và xuất lại game. `node --use-system-ca smoke.js` kiểm tra phòng riêng trực tuyến. `queue-smoke.js` dùng hàng chờ thật nên chỉ chạy khi máy chủ thử nghiệm đang trống. Cả hai nhận URL WebSocket thay thế qua đối số đầu tiên. `node account-smoke.js` kiểm tra đăng ký và phòng có khóa với 30 người trên Worker cục bộ ở cổng 8787. Khi chạy thử từ Godot editor, đặt biến môi trường RED_MESA_LOCAL=1 để dùng máy chủ này.
 
 ## Phát hành bản cập nhật
 
 Máy chủ tệp `red-mesa-updates` hoạt động độc lập với Worker trận đấu. Nó chỉ phục vụ danh sách phiên bản đã ký và gói PCK theo mã SHA-256. Tệp `update_key.pem` là khóa công khai được đóng gói trong bản Windows. Khóa ký tại `%LOCALAPPDATA%\RedMesaPublisher\release.dpapi` được Windows bảo vệ theo tài khoản phát hành. Giữ nguyên khóa và hồ sơ Windows này. Không đưa khóa riêng vào Git, gói game hay thư mục tải lên. Mất khóa sẽ cần phân phối lại bản Windows có khóa công khai mới.
 
-1. Dùng cùng tài khoản Windows và Godot 4.7.2. Tăng số nguyên trong **release.txt** cho từng lần phát hành. Ví dụ 20103 tương ứng 2.1.3. Dùng cấu hình xuất Windows hiện tại và cài Wrangler theo hướng dẫn máy chủ.
+1. Dùng cùng tài khoản Windows và Godot 4.7.2. Tăng số nguyên trong **release.txt** cho từng lần phát hành. Ví dụ 20301 tương ứng 2.3.1. Dùng cấu hình xuất Windows hiện tại và cài Wrangler theo hướng dẫn máy chủ.
 2. Từ thư mục dự án, chạy `.\tools\release.ps1 -Godot godot` để tạo và ký gói cục bộ. Có thể thay `godot` bằng đường dẫn đầy đủ đến Godot console. Kiểm tra gói trước khi đưa lên mạng.
 3. Để phát hành chính gói đã kiểm tra, trong **server/** chạy `.\node_modules\.bin\wrangler.cmd deploy --config updates.toml`. Hoặc chạy `.\tools\release.ps1 -Godot godot -Deploy` ở thư mục dự án để tạo và phát hành trong một lần. Kiểm tra [phiên bản đang phát hành](https://red-mesa-updates.thanhdoi-it96.workers.dev/latest.json). Không dùng lại số phiên bản cũ khi sửa lỗi.
 4. Xuất lại bản Windows mới nhất để cấp cho người mới. Người đang dùng bản hỗ trợ cập nhật chỉ cần vào màn hình chính.
@@ -191,7 +216,7 @@ godot --headless --path . --import
 godot --headless --path . --fixed-fps 60 --quit-after 2200 -- --verify
 godot --headless --path . --fixed-fps 60 --quit-after 2200 -- --verify --loadout
 godot --path . --fixed-fps 60 --quit-after 2200 -- --verify --models
-godot --path . --fixed-fps 60 --quit-after 2200 -- --verify --loot
+godot --headless --path . --fixed-fps 60 --quit-after 2200 -- --verify --loot
 godot --path . --fixed-fps 60 --quit-after 2200 -- --verify --range
 godot --path . --fixed-fps 60 --quit-after 2200 -- --verify --valley
 godot --headless --path . --export-release Windows build/RedMesa/RedMesa.exe

@@ -91,6 +91,7 @@ var online=false
 var flight
 var match_seed=0
 var in_menu=false
+var options=preload("res://options.gd").new()
 var net=preload("res://online.gd").new()
 
 func profile(index):
@@ -188,6 +189,8 @@ func _ready():
 	update_camera(1.0)
 	net.g=self
 	add_child(net)
+	add_child(options)
+	options.setup(self)
 	if testing:
 		var test=load("res://tests/check.gd").new()
 		add_child(test)
@@ -210,12 +213,15 @@ func _ready():
 		net.menu=preload("res://lobby.gd").new()
 		add_child(net.menu)
 		net.menu.setup(self)
+		move_child(options,-1)
+		net.restore_team()
 		if OS.has_feature("editor") and "--network-test" in OS.get_cmdline_user_args():
 			var probe=load("res://tests/network.gd").new()
 			add_child(probe)
 			probe.run(self)
 
 func start_play():
+	if not online and not net.menu.can_play(): return
 	in_menu=false
 	net.menu.queue_free()
 	if not online: net.disconnect_player()
@@ -229,7 +235,7 @@ func start_play():
 	rig.refresh()
 	if online:
 		gear.reset()
-		tell("ĐỘI %d    •    CHỢ ĐỒI" % (net.side+1))
+		tell("ĐỘI %d    •    KHE GIÓ" % (net.side+1))
 	body.rotation.y=yaw
 	update_camera(1.0)
 	pause_game(false)
@@ -316,7 +322,7 @@ func die():
 		if primed: reserve[slot]-=1
 		pin_out=false
 	if online:
-		net.send({"op":"dead","pos":net.xyz(body.position),"items":gear.death_items()})
+		options.close()
 		hud.queue_redraw()
 	cancel()
 	primed=false
@@ -326,13 +332,18 @@ func die():
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func _input(event):
-	if in_menu: return
+	if options.visible:
+		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+			options.close()
+			get_viewport().set_input_as_handled()
+		return
+	if in_menu or net.reconnecting or net.returning: return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if online and (net.result!="" or hp<=0):
-			if event.keycode in [KEY_ESCAPE,KEY_ENTER]: switch_scene(false,false)
+			if event.keycode in [KEY_ESCAPE,KEY_ENTER]: net.back()
 			return
 		if online and net.victory_left>0 and event.keycode==KEY_ENTER and not (gear.open or paused or zone.expanded):
-			switch_scene(false,false)
+			net.finish("CHIẾN THẮNG")
 			return
 		if online and event.keycode in [KEY_F5,KEY_F6]: return
 		if event.keycode==KEY_F6:
@@ -360,8 +371,8 @@ func _input(event):
 			if event.keycode in [KEY_F1,KEY_ESCAPE]: pause_game(true)
 			elif event.keycode==KEY_SPACE: flight.jump()
 		if event is InputEventMouseMotion and flight.phase!="plane":
-			yaw-=event.screen_relative.x*0.0024
-			pitch=clampf(pitch-event.screen_relative.y*0.0024,-1.3,0.9)
+			yaw-=event.screen_relative.x*0.0024*options.sensitivity
+			pitch=clampf(pitch-event.screen_relative.y*0.0024*options.sensitivity,-1.3,0.9)
 		return
 	if hud.gallery_open:
 		hud.gallery_input(event)
@@ -394,7 +405,10 @@ func _input(event):
 			return
 		if paused:
 			if event.keycode==KEY_ENTER: pause_game(false)
-			if event.keycode==KEY_X: switch_scene(false,false)
+			if event.keycode==KEY_O: options.settings()
+			if event.keycode==KEY_X:
+				if online: net.back()
+				else: switch_scene(false,false)
 			return
 		match event.keycode:
 			KEY_TAB:
@@ -447,7 +461,7 @@ func _input(event):
 	if paused or hp<=0: return
 	if online and net.victory_left>0 and event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_MIDDLE]: return
 	if event is InputEventMouseMotion:
-		var rel=event.screen_relative*lerpf(0.0024,0.0011,ads)
+		var rel=event.screen_relative*options.sensitivity*lerpf(0.0024,0.0011,ads)
 		if Input.is_key_pressed(KEY_ALT):
 			free_yaw=clampf(free_yaw-rel.x,-2.83,2.83)
 			free_pitch=clampf(free_pitch-rel.y,-0.85,0.85)
@@ -498,6 +512,7 @@ func cancel():
 	burst=0
 
 func act(action,time):
+	if online and action=="heal": net.send({"op":"healing"})
 	clear_aim()
 	task=action
 	duration=time
@@ -579,10 +594,14 @@ func finish():
 	cancel()
 	match end:
 		"drink":
+			if online: net.send({"op":"open","item":"drink"})
 			drinks-=1
 			boost=BOOST_SECONDS
 			combat.sound("heal")
 		"heal":
+			if online:
+				net.send({"op":"heal"})
+				return
 			hp=mini(hp+75,100)
 			kits-=1
 			combat.sound("heal")
@@ -789,7 +808,11 @@ func _physics_process(dt):
 	if in_menu:
 		rig.pose(self,dt)
 		return
-	if hp<=0 or net.result!="": return
+	if hp<=0 or net.result!="" or net.returning: return
+	if net.reconnecting and flight.phase=="ground":
+		zone.update(dt)
+		gear.drop.update(dt)
+		return
 	if online:
 		flight.update(dt)
 		if flight.phase!="ground":

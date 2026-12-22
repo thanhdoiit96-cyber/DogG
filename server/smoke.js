@@ -1,66 +1,108 @@
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-const endpoint=process.argv[2] || 'wss://red-mesa-khe-gio.thanhdoi-it96.workers.dev/v2'
+import build from './build.json' with {type:"json"}
+import layout from "./layout.json" with {type:"json"}
+const endpoint=process.argv[2] || 'wss://red-mesa-khe-gio.thanhdoi-it96.workers.dev/v4'
 const clients=[]
-async function connect(name) {
+async function connect(name,previous=null,version=build) {
   const socket=new WebSocket(endpoint)
   clients.push(socket)
   const packets=[]
   let problem
-  socket.onmessage=e=>packets.push(JSON.parse(e.data))
+  const client={socket,after:previous?.after||0,token:previous?.token}
+  socket.onmessage=e=>{
+    const msg=JSON.parse(e.data)
+    if (msg.event) client.after=msg.event
+    if (msg.token) client.token=msg.token
+    packets.push(msg)
+  }
   socket.onerror=e=>{problem=e.error || Error("socket error")}
-  const send=(op,data={})=>socket.send(JSON.stringify({op,...data}))
-  socket.onopen=()=>send("hello",{name})
-  const wait=async op=>{
-    for(let i=0;i<500;i++){
+  client.send=(op,data={})=>socket.send(JSON.stringify({op,...data}))
+  socket.onopen=()=>previous ? client.send("resume",{token:previous.token,after:previous.after,build}):
+    client.send("hello",{name,build:version})
+  client.wait=async op=>{
+    for(let i=0;i<550;i++){
       if (problem) throw problem
-      if (packets.length) {
+      while (packets.length) {
         const d=packets.shift()
         if(d.op===op) return d
-        if(d.op==="error") throw Error(d.text)
+        if(["error","expired"].includes(d.op)) throw Error(d.text||d.op)
       }
       await sleep(40)
     }
-    throw Error("Timed out waiting for "+op)
+    throw Error(name+" timed out waiting for "+op)
   }
-  return {send,wait,...await wait("lobby")}
+  const response=await client.wait(previous?"resumed":version===build?"lobby":"upgrade")
+  return Object.assign(client,response)
 }
 try {
-  const [a,b,c]=await Promise.all(["Mesa A","Mesa B","Mesa C"].map(connect))
+  const old=await connect("Old",null,build-1)
+  assert.equal(old.build,build)
+  old.socket.close()
+  const [a,b,c]=await Promise.all(["Mesa A","Mesa B","Mesa C"].map(n=>connect(n)))
   c.send("join",{code:a.team})
   assert.equal((await a.wait("lobby")).members.length,2)
-  a.send("create")
+  const password=crypto.randomUUID().slice(0,12)
+  a.send("create",{password})
   const code=(await a.wait("lobby")).room
-  b.send("enter",{code})
-  assert.equal((await a.wait("lobby")).rivals.length,1)
+  b.send("rooms")
+  const listing=(await b.wait("rooms")).rooms.find(r=>r.code===code)
+  assert.equal(listing.count,2)
+  assert.equal(listing.locked,true)
+  b.send("enter",{code,password})
+  assert.equal((await a.wait("lobby")).slots.filter(Boolean).length,3)
+  b.send("seat",{index:7})
+  assert.equal((await a.wait("lobby")).slots[7].id,b.id)
   a.send("start")
   const starts=await Promise.all([a,b,c].map(p=>p.wait("start")))
   assert.equal(new Set(starts.map(p=>p.seed)).size,1)
-  console.log("Party, private room and three clients in sync")
+  console.log("Release gate, party and custom match OK")
   a.send("mark",{at:[-45,10]})
   assert.deepEqual((await c.wait("mark")).at,[-45,10])
   const t=Date.now()
-  const pose={pos:[1,2,3],pose:[0,0,0,0,0,100],weapon:"gun0"}
-  const updates=setInterval(()=>a.send("state",pose),150)
-  try { await a.wait("flight") } finally { clearInterval(updates) }
-  assert.ok(Date.now()-t>13500)
-  for(const p of [a,b,c]) p.send("jump")
-  for (let i=0;i<3;i++) await a.wait("jump")
-  await sleep(3300)
-  for(const p of [a,b]) p.send("state",{landed:true,pos:[1,2,3],pose:[0,0,0,0,0,100],weapon:"gun0"})
-  await Promise.all([a.wait("state"),b.wait("state")])
-  a.send("claim",{key:"loot_1"})
-  assert.ok((await a.wait("claim")).ok)
-  a.send("commit",{key:"loot_1",ok:true})
-  assert.equal((await b.wait("taken")).key,"loot_1")
-  a.send("shot",{weapon:"gun0",seq:1,to:[3,2,1]})
-  a.send("hit",{target:b.id,zone:1,seq:1})
-  assert.equal((await b.wait("hurt")).amount,41)
-  b.send("dead",{items:[["helm",12],["ammo0",34]]})
-  const crate=await a.wait("crate")
-  assert.equal(crate.items[0].hp,12)
-  assert.equal((await c.wait("end")).winner,0)
-  console.log("Loot, hit and victory OK")
+  const pose={pos:layout.points[0],pose:[0,0,0,0,0,100],weapon:"melee"}
+  const ping=setInterval(()=>{for (const s of clients) if (s.readyState===1) s.send('{"op":"ping"}')},4000)
+  try {
+    await a.wait("flight")
+    assert.ok(Date.now()-t>12500)
+    c.socket.close()
+    await sleep(4900)
+    for(const p of [a,b]) p.send("jump")
+    for (let i=0;i<2;i++) await a.wait("jump")
+    const mate=await connect("Resume",c)
+    assert.equal(mate.phase,"plane")
+    mate.send("jump")
+    await sleep(4400)
+    for(const p of [a,b,mate]) p.send("state",{landed:true,...pose})
+    await Promise.all([a.wait("state"),b.wait("state")])
+    a.send("claim",{key:"loot_1"})
+    assert.ok((await a.wait("claim")).ok)
+    a.send("commit",{key:"loot_1",ok:true})
+    assert.equal((await b.wait("taken")).key,"loot_1")
+    a.send("shot",{weapon:"gun0",seq:1,to:pose.pos})
+    a.send("hit",{target:b.id,zone:1,seq:1})
+    assert.equal((await b.wait("hurt")).amount,41)
+    mate.send("shot",{weapon:"melee",seq:1,to:pose.pos})
+    mate.send("hit",{target:b.id,zone:1,seq:1})
+    assert.ok((await a.wait("crate")).items.length)
+    const end=await a.wait("end")
+    assert.equal(end.winner,0)
+    assert.equal(end.alive,2)
+    assert.equal(end.xp,0)
+    assert.equal(end.scores.find(p=>p.id===a.id).assists,1)
+    assert.equal(end.scores.find(p=>p.id===c.id).kills,1)
+    a.send("back")
+    assert.ok((await a.wait("lobby")).busy)
+    mate.send("back")
+    const lobby=await a.wait("lobby")
+    assert.equal(lobby.team,a.team)
+    assert.equal(lobby.members.length,2)
+    assert.equal(lobby.busy,false)
+    console.log("Resume, loot, damage, kill, assist and team retention OK")
+  } finally { clearInterval(ping) }
 } finally {
-  clients.forEach(s=>s.close())
+  for (const socket of clients) {
+    if (socket.readyState===1) socket.send('{"op":"quit"}')
+    socket.close()
+  }
 }
