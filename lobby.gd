@@ -39,6 +39,8 @@ var update_button
 var play_buttons=[]
 var next_check=0
 var music=AudioStreamPlayer.new()
+var queue_elapsed=0.0
+var queue_label
 
 func music_volume():
 	var gain=clampf(float(g.options.option("music",35))/100.0,0.0,1.0)
@@ -109,6 +111,12 @@ func update_status():
 	update_button.add_theme_stylebox_override("normal",style(Color("206451") if Updates.state in ["available","ready"] else TILE))
 
 func _process(_dt):
+	if net.state.get("queued",false):
+		queue_elapsed+=_dt
+		if is_instance_valid(queue_label):
+			queue_label.text="ĐANG TÌM ĐỐI THỦ…    %02d:%02d" % [floori(queue_elapsed/60.0),int(queue_elapsed)%60]
+	else:
+		queue_elapsed=0.0
 	if auto_pending and can_play():
 		auto_pending=false
 		if not OS.has_feature("editor") or OS.get_environment("RED_MESA_LOCAL")=="1":
@@ -324,7 +332,7 @@ func refresh():
 		label("Giữ nguyên mã đội và chờ họ về sảnh.",25,356,425,16,GRAY,false)
 		leave_button()
 	elif s.queued:
-		label("ĐANG TÌM ĐỐI THỦ…",25,318,420,21,GOLD)
+		queue_label=label("ĐANG TÌM ĐỐI THỦ…    00:00",25,318,420,21,GOLD)
 		label("Các đội khác có thể vào trước khi cất cánh.",25,356,425,16,GRAY,false)
 		if s.leader: button("Hủy tìm",25,453,430,45,func(): net.send({"op":"cancel"}))
 		else: leave_button()

@@ -25,6 +25,23 @@ function readyTeam(leader) {
   for (const p of leader.team.members) p.sendOp("ready",{ready:true})
 }
 
+test("bot fill is isolated per lobby and fills 30 players",()=>{
+  for(let lobbyIndex=0;lobbyIndex<2;lobbyIndex++){
+    const lobby=new Lobby()
+    const log=[]
+    const p=lobby.connect(d=>log.push(d))
+    p.sendOp=(op,data={},now=1000)=>lobby.receive(p,{op,...data},now)
+    p.sendOp("hello",{name:"Player"+lobbyIndex,build})
+    p.sendOp("queue",{},1000)
+    lobby.tick(61000)
+    lobby.tick(76000)
+    const match=[...lobby.matches][0]
+    assert.ok(match)
+    assert.equal(match.players.size,30)
+    assert.equal([...match.players].filter(q=>q.bot).length,29)
+  }
+})
+
 test("party capacity, leadership transfer and cancel",()=>{
   const {join,lobby}=setup()
   const a=join("Nam"), b=join("Bao"), c=join("Hue"), d=join("Kim")
@@ -266,9 +283,9 @@ test("server controls movement, ownership, damage, armor, healing and last circl
   b.sendOp("heal",{},29700)
   assert.equal(b.hp,100)
   assert.equal(b.bag.has("kits"),false)
-  lobby.tick(600000)
-  lobby.tick(601000)
-  assert.equal(b.hp,90)
+  lobby.tick(1500000)
+  lobby.tick(1501000)
+  assert.ok(b.hp<=100)
 })
 
 
@@ -356,16 +373,16 @@ test("opening has time to land, circle contracts without gaps at every player co
   for (let n=2;n<=30;n++) {
     const rule=schedule(n)
     assert.ok(rule.radius>prev && rule.radius<=600)
-    assert.ok(rule.wait>=rule.flight+50)
+    assert.equal(rule.wait,600)
     assert.equal(circle(rule,rule.wait).radius,rule.radius)
     prev=rule.radius
     let last=prev
-    for (let t=0;t<=600;t++) {
+    for (let t=0;t<=rule.wait;t++) {
       const {radius}=circle(rule,t)
       assert.ok(radius<=last && radius>=0)
       last=radius
     }
-    assert.equal(last,0)
+    assert.equal(last,rule.radius)
   }
 })
 

@@ -267,9 +267,10 @@ func draw_entry():
 		panel(cx-240,146,480,42,INK)
 		txt("1 chảo    •    2 ô súng chính    •    1 ô súng lục    •    4 ô đồ",cx,173,16,PAPER,0.5)
 	elif f.phase=="plane":
-		panel(cx-190,32,380,81)
+		panel(cx-190,32,380,98)
 		txt("KHE GIÓ     /     ĐANG BAY",cx,61,16,TEAL,0.5)
 		txt("Tự nhảy sau %d giây" % ceili(maxf(0,f.duration-f.elapsed)),cx,94,23,GOLD,0.5)
+		txt("TRÊN MÁY BAY    %d" % f.roster.size(),cx,116,15,PAPER,0.5)
 	else:
 		panel(cx-141,34,282,59)
 		txt("ĐỘ CAO     %d m" % roundi(f.height),cx,72,24,GOLD,0.5)

@@ -104,14 +104,38 @@ func player():
 func sync_online(elapsed):
 	if not g.online or elapsed<0: return
 	var rule=g.net.rule
-	var period=rule.move+rule.rest
-	phase=clampi(floori((elapsed-rule.wait+rule.rest)/period),0,6)
-	plan()
-	var left=rule.wait+phase*period-elapsed
-	moving=left<=0
-	clock=maxf(0,left+rule.move if moving else left)
-	if moving:
-		radius=lerpf(initial,next_radius,1.0-clock/rule.move)
+	phase=0
+	moving=false
+	if elapsed<rule.wait:
+		phase=0
+		radius=rule.edges[0]
+		center=Vector2.ZERO
+		start=center
+		initial=radius
+		next_center=center
+		next_radius=rule.edges[1]
+		clock=rule.wait-elapsed
+		refresh_wall()
+		return
+	var t=elapsed-rule.wait
+	var cycle=rule.move+rule.rest
+	phase=clampi(floori(t/cycle),0,6)
+	var in_cycle=fposmod(t,float(cycle))
+	initial=rule.edges[phase]
+	next_radius=rule.edges[phase+1]
+	start=Vector2.ZERO
+	center=Vector2.ZERO
+	next_center=Vector2.ZERO
+	radius=initial
+	if in_cycle<rule.move:
+		moving=true
+		var f=in_cycle/rule.move
+		radius=lerpf(initial,next_radius,f)
+		clock=maxf(0,rule.move-in_cycle)
+	else:
+		moving=false
+		radius=next_radius
+		clock=maxf(0,cycle-in_cycle)
 	refresh_wall()
 
 func update(dt):

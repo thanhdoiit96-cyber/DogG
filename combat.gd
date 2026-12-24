@@ -112,7 +112,9 @@ func world_sound(fx,at,radius,db):
 	next_spatial=(next_spatial+1)%spatial.size()
 	p.global_position=at
 	p.stream=sounds[fx]
-	p.attenuation_model=AudioStreamPlayer3D.ATTENUATION_DISABLED
+	p.attenuation_model=AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	p.unit_size=8.0
+	p.max_distance=300.0
 	p.volume_db=db+linear_to_db(strength*strength)
 	p.pitch_scale=randf_range(0.96,1.04)
 	p.play()

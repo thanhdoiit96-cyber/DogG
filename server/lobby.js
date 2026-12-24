@@ -5,6 +5,7 @@ import {schedule,circle} from "./zone.js"
 import build from "./build.json" with {type:"json"}
 import {Social} from "./social.js"
 import {populate,supplyDrop,give,spend,drop,absorb,crateRows,gunFor} from "./supplies.js"
+import {BotServer} from "./bots.js"
 
 const BLEED_MS=45000
 const RESCUE_MS=6000
@@ -45,6 +46,7 @@ export class Lobby {
 
   constructor(accounts=null) {
     this.accounts=accounts
+    this.bots=new BotServer(this)
   }
 
   resetReady(t) {
@@ -269,7 +271,11 @@ export class Lobby {
           return
         }
         const [other]=this.queue
-        if (other) return this.start([other,t],now)
+        if (other) {
+          const waited=now-(other.queueAt||now)>=60000
+          return this.start([other,t],now,null,waited)
+        }
+        t.queueAt=now
         this.queue.add(t)
         return this.update(t)
       }
@@ -320,9 +326,12 @@ export class Lobby {
       wait:(m.takeoff-now)/1000,flight:FLIGHT/1000,plan:m.plan})
   }
 
-  start(teams,now,slots=null) {
+  start(teams,now,slots=null,forceBots=false) {
+    const queuedAt=teams.map(t=>t.queueAt).filter(Number.isFinite)
+    const botDeadline=queuedAt.length?Math.min(...queuedAt)+60000:Infinity
     const m={teams,custom:!!slots,alive:0,seed:crypto.getRandomValues(new Uint32Array(1))[0],roster:[],scores:[],
-      players:new Set(),over:false,pending:new Map(),drops:0,takeoff:now+WAIT,airborne:false}
+      players:new Set(),over:false,pending:new Map(),drops:0,takeoff:now+WAIT,airborne:false,
+      botFilled:false,botEligible:forceBots,botDeadline,botNext:now,botSpawn:now}
     this.matches.add(m)
     populate(m)
     for (const [side,t] of teams.entries()) {
@@ -354,9 +363,15 @@ export class Lobby {
 
   tick(now) {
     this.social.tick(now)
+    const queued=[...this.queue]
+    if (queued.length===1 && now-(queued[0].queueAt||now)>=60000) {
+      this.queue.delete(queued[0])
+      this.start([queued[0]],now,null,true)
+    }
     for (const m of this.matches) {
       if (m.over) continue
       this.advance(m,now)
+      this.bots.tick(m,now)
       if (!m.airborne) continue
       const elapsed=(now-m.takeoff)/1000
       const {phase,radius}=circle(m.rule,elapsed)
@@ -391,10 +406,14 @@ export class Lobby {
 
   // Use a single server clock even when all clients are reconnecting.
   advance(m,now) {
+    if (!m.botFilled && (m.botEligible || now>=m.botDeadline) && !m.custom && now>=m.takeoff)
+      this.bots.ensure(m,now)
+    if (m.botFilled) m.rule=schedule(m.alive)
     if (now<m.takeoff || m.over) return
     if (!m.airborne) {
       m.airborne=true
       m.rule=schedule(m.alive)
+      for (const q of m.players) if (q.bot) q.phase="plane"
       for (const q of m.players) q.phase="plane"
       broadcast(m,{op:"flight",rule:m.rule,alive:m.alive,elapsed:(now-m.takeoff)/1000})
     }

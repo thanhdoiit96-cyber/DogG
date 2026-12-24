@@ -14,6 +14,7 @@ var obstacle
 var g
 var stock=[]
 var clock=0.0
+var smoke_active=false
 
 func setup(game):
 	g=game
@@ -64,8 +65,8 @@ func setup(game):
 	fabric.cull_mode=BaseMaterial3D.CULL_DISABLED
 	dome.material_override=fabric
 	chute.add_child(dome)
-	for i in 12:
-		var puff=w.part(self,Vector3.ZERO,Vector3.ONE,"e24a25" if i%2 else "f87d32",7)
+	for i in 18:
+		var puff=w.part(self,Vector3.ZERO,Vector3.ONE,"d84a28" if i%3 else "f17d32",7)
 		puff.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		smoke.append(puff)
 	reset()
@@ -76,6 +77,7 @@ func reset():
 	phase="waiting"
 	timer=35.0 if g.survival else 3.0
 	stock.clear()
+	smoke_active=false
 	obstacle.position=Vector3.DOWN*8
 	visible=false
 	for puff in smoke: puff.visible=false
@@ -92,13 +94,15 @@ func launch():
 	if g.online:
 		landing=g.world.drops[0]
 	elif g.survival:
-		var best=INF
 		var rng=RandomNumberGenerator.new()
-		for p in g.world.drops:
-			var score=Vector2(p.x,p.z).distance_to(g.zone.next_center)+rng.randf_range(0,180)
-			if score<best:
-				best=score
-				landing=p
+		rng.randomize()
+		var previous=landing
+		var candidates=[]
+		for drop in g.world.drops:
+			if previous.is_equal_approx(drop): continue
+			candidates.append(drop)
+		if candidates.is_empty(): candidates=g.world.drops
+		landing=candidates[rng.randi_range(0,candidates.size()-1)]
 	phase="falling"
 	timer=FLIGHT
 	visible=true
@@ -132,6 +136,7 @@ func update(dt):
 			chute.visible=false
 			obstacle.position=position+Vector3.UP*0.625
 			g.gear.fill_drop()
+			smoke_active=not stock.is_empty()
 			g.combat.sound("metal")
 			g.tell("HÒM ĐÃ HẠ CÁNH")
 		return
@@ -139,13 +144,23 @@ func update(dt):
 		phase="waiting"
 		timer=48.0
 		site+=1
+		smoke_active=false
 		visible=false
 		obstacle.position=Vector3.DOWN*8
+		for puff in smoke: puff.visible=false
+		return
+	if not smoke_active:
+		for puff in smoke: puff.visible=false
 		return
 	for i in smoke.size():
 		var p=smoke[i]
-		var f=fposmod(i/12.0+clock*0.27,1)
-		p.visible=f<0.94
-		p.position=Vector3(0.55+sin(clock+f*3)*f,1.3+5*f,cos(f*5)*0.34*f)
-		p.scale=Vector3.ONE*(0.15+sin(PI*f)*0.78)
-		p.rotation=Vector3(i,clock*0.4,i*0.7)
+		var f=fposmod(i/18.0+clock*0.19,1)
+		p.visible=f<0.96
+		var rise=1.8+10.5*f
+		var drift=(0.35+f*1.05)
+		p.position=Vector3(
+			drift*sin(clock*0.52+f*TAU+i*0.71),
+			rise,
+			drift*cos(clock*0.43+f*TAU+i*0.53))
+		p.scale=Vector3.ONE*(0.38+sin(PI*f)*1.28)
+		p.rotation=Vector3(i*0.37,clock*(0.3+i*0.012),i*0.29)
