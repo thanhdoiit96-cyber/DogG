@@ -23,6 +23,7 @@ try {
     const key=teams[i<3?0:3].team
     assert.equal((await request(sockets[i],{op:"join",code:key})).team,key)
   }
+  for (const s of sockets) await request(s,{op:"ready",ready:true})
   const starts=sockets.map(s=>wait(s,"start"))
   sockets[0].send('{"op":"queue"}')
   sockets[3].send('{"op":"queue"}')

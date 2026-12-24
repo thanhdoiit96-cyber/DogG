@@ -343,6 +343,10 @@ func receive(d):
 				if d.has("ticket"): save_failed=not LoginStore.save(nickname,d.ticket)
 		"chat":
 			if not g.online: menu.chat_received(d)
+		"social":
+			if not g.online and not state.is_empty(): menu.friends.receive(d)
+		"notice":
+			if not g.online: menu.status(d.text)
 		"denied":
 			if login_mode=="restore" and d.get("expired",false): LoginStore.clear()
 			disconnect_player()

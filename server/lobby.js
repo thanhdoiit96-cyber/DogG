@@ -3,6 +3,7 @@ import guns from "./guns.json" with { type: "json" }
 import {blocked,eye} from "./cover.js"
 import {schedule,circle} from "./zone.js"
 import build from "./build.json" with {type:"json"}
+import {Social} from "./social.js"
 import {populate,supplyDrop,give,spend,drop,absorb,crateRows,gunFor} from "./supplies.js"
 
 const BLEED_MS=45000
@@ -14,7 +15,7 @@ const validPos = v => Array.isArray(v) && v.length === 3 && v.every(x => Number.
 const distance = (a,b) => Math.hypot(...a.map((x,i) => x-b[i]))
 const code = () => crypto.randomUUID().slice(0,6).toUpperCase()
 const error = (p, text) => p.send({op:"error",text})
-const teamView = t => t.members.map(p => ({id:p.id,name:p.name}))
+const teamView = t => t.members.map(p => ({id:p.id,name:p.name,ready:!!p.ready,offline:!!p.offline}))
 const broadcast = (m, msg, skip) => {
   for (const q of m.players) if (q !== skip) q.send(msg)
 }
@@ -25,6 +26,7 @@ export class Lobby {
   teams = new Map()
   rooms = new Map()
   queue = new Set()
+  social = new Social(this)
 
   connect(send) {
     const p = { id:crypto.randomUUID().slice(0,12), send, name:"" }
@@ -36,6 +38,8 @@ export class Lobby {
     let key = code()
     while (this.teams.has(key)) key = code()
     p.team = {key, members:[p]}
+    p.ready=false
+    p.browsing=false
     this.teams.set(key,p.team)
   }
 
@@ -43,16 +47,31 @@ export class Lobby {
     this.accounts=accounts
   }
 
-  update(t) {
+  resetReady(t) {
+    this.queue.delete(t)
+    for (const q of t.members) q.ready=false
+  }
+
+  connection(p,connected) {
+    p.offline=!connected
+    if (p.team && !p.match) {
+      if (!connected) this.resetReady(p.team)
+      this.update(p.team)
+    } else this.social.sync()
+  }
+
+  update(t,syncSocial=true) {
     if (!t) return
     const room=t.room
-    const slots=room?.slots.map(q=>q?{id:q.id,name:q.name}:null)
+    const slots=room?.slots.map(q=>q?{id:q.id,name:q.name,leader:q.team.members[0]===q}:null)
     for (const p of t.members) if (!p.match) p.send({
       busy:t.members.some(q=>q.match),profile:p.account?this.accounts.profile(p.account):null,
       op:"lobby",id:p.id,team:t.key,members:teamView(t),leader:t.members[0]===p,
       queued:this.queue.has(t),room:room?.key||"",host:room?.teams[0]?.members[0]===p,
+      allReady:t.members.every(q=>!q.offline && (q.ready || t.members.length===1)),
       slots,locked:!!room?.gate
     })
+    if (syncSocial) this.social.sync()
   }
 
   list(p) {
@@ -63,7 +82,8 @@ export class Lobby {
   }
 
   refreshRoom(r) {
-    for (const t of r.teams) this.update(t)
+    for (const t of r.teams) this.update(t,false)
+    this.social.sync()
     for (const p of this.players) if (p.browsing && !p.match && !p.team?.room) this.list(p)
   }
 
@@ -79,18 +99,19 @@ export class Lobby {
       r.slots[seats[i]]=q
       q.browsing=false
     }
+    this.resetReady(t)
     t.room=r
     r.teams.push(t)
     this.refreshRoom(r)
   }
 
   cancel(t) {
-    this.queue.delete(t)
+    this.resetReady(t)
     const r=t.room
     if (!r) return this.update(t)
     if (r.teams[0]===t) {
       this.rooms.delete(r.key)
-      for (const side of r.teams) { side.room=null; this.update(side) }
+      for (const side of r.teams) { side.room=null; this.update(side,false) }
       r.teams=[]
     } else {
       r.teams.splice(r.teams.indexOf(t),1)
@@ -104,7 +125,7 @@ export class Lobby {
   leave(p) {
     const t=p.team
     if (!t) return
-    this.queue.delete(t)
+    this.resetReady(t)
     if (t.room) t.room.slots=t.room.slots.map(q=>q===p?null:q)
     t.members.splice(t.members.indexOf(p),1)
     p.team=null
@@ -117,8 +138,29 @@ export class Lobby {
 
   disconnect(p) {
     if (!this.players.delete(p)) return
+    p.offline=true
+    this.social.logout(p)
     if (p.match) this.back(p,Date.now())
     this.leave(p)
+  }
+
+  join(p,dest,now) {
+    if (!dest || dest===p.team || this.queue.has(dest) || dest.members.some(q=>q.offline))
+      return error(p,"Mã đội không hợp lệ hoặc đội đang bận.")
+    if (dest.room) return error(p,"Đội đang ở phòng custom. Hãy vào từ danh sách phòng.")
+    if (dest.members.length>=3) return error(p,"Đội đã đủ 3 người.")
+    if (p.team.members.length!==1) return error(p,"Rời đội hiện tại trước khi gia nhập.")
+    const active=dest.members.find(q=>q.match)?.match
+    const side=active?.teams.indexOf(dest)
+    if (active && (active.custom || active.over || now>=active.takeoff || active.roster.filter(r=>r.side===side).length>=3))
+      return error(p,"Đội đang thi đấu. Hãy chờ trận sau.")
+    this.leave(p)
+    p.team=dest
+    p.browsing=false
+    dest.members.push(p)
+    this.resetReady(dest)
+    if (active) this.admit(active,[p],side,now)
+    this.update(dest)
   }
 
   receive(p,d,now=Date.now(),proof=null) {
@@ -134,15 +176,24 @@ export class Lobby {
       p.name=d.name.replace(/[^\p{L}\p{M}\d _-]/gu,"").trim().slice(0,16) || "Guard"
       if (!p.account) p.name="·"+p.name
       this.makeTeam(p)
+      this.social.login(p)
       return this.update(p.team)
     }
     const t=p.team
+    if (d.op==="friend") return this.social.friend(p,d)
+    if (d.op==="invite") return this.social.invite(p,d,now)
+    if (d.op==="inviteReply") return this.social.reply(p,d,now)
     if (d.op==="leave") {
       this.leave(p)
       this.makeTeam(p)
       return this.update(p.team)
     }
     if (t.members.some(q=>q.match)) return error(p,"Chờ đồng đội trở về sảnh.")
+    if (d.op==="ready" && !t.room && !this.queue.has(t) && t.members.length>1 && typeof d.ready==="boolean") {
+      if (p.ready===d.ready) return
+      p.ready=d.ready
+      return this.update(t)
+    }
     if (d.op==="chat") {
       const room=t.room
       if (!room || !room.slots.includes(p) || typeof d.text!=="string") return
@@ -164,6 +215,16 @@ export class Lobby {
       return this.refreshRoom(t.room)
     }
     if (t.members[0]!==p) return error(p,"Chỉ đội trưởng được chọn trận.")
+    if (d.op==="transfer" && t.room && t.room.teams[0]===t) {
+      const room=t.room
+      const target=room.slots.find(q=>q && q.id===d.id)
+      if (!target || target===p || target.offline || (target.team!==t && target.team.members[0]!==target))
+        return error(p,"Hãy chọn đồng đội hoặc đội trưởng khác trong phòng.")
+      if (target.team===t) t.members.unshift(...t.members.splice(t.members.indexOf(target),1))
+      room.teams.splice(room.teams.indexOf(target.team),1)
+      room.teams.unshift(target.team)
+      return this.refreshRoom(room)
+    }
     if (d.op==="cancel") return this.cancel(t)
     if (d.op==="start") {
       const r=t.room
@@ -183,24 +244,23 @@ export class Lobby {
         p.browsing=d.watch!==false
         if (p.browsing) this.list(p)
         return
-      case "join": {
-        const dest=this.teams.get(d.code)
-        if (!dest || dest===t || this.queue.has(dest)) return error(p,"Mã đội không hợp lệ hoặc đội đang tìm trận.")
-        if (dest.room) return error(p,"Đội đang ở phòng custom. Hãy vào từ danh sách phòng.")
-        if (dest.members.length>=3) return error(p,"Đội đã đủ 3 người.")
-        if (t.members.length!==1) return error(p,"Rời đội hiện tại trước khi gia nhập.")
-        const active=dest.members.find(q=>q.match)?.match
-        const side=active?.teams.indexOf(dest)
-        if (active && (active.custom || active.over || now>=active.takeoff || active.roster.filter(r=>r.side===side).length>=3))
-          return error(p,"Đội đang thi đấu. Hãy chờ trận sau.")
+      case "join": return this.join(p,this.teams.get(d.code),now)
+      case "createTeam": {
+        if (t.members.length!==1) return error(p,"Bạn đã có đội.")
         this.leave(p)
-        p.team=dest
-        dest.members.push(p)
-        if (active) this.admit(active,[p],side,now)
-        this.update(dest)
-        return
+        this.makeTeam(p)
+        return this.update(p.team)
+      }
+      case "promote": {
+        const i=t.members.findIndex(q=>q.id===d.id && !q.offline)
+        if (i<1) return error(p,"Thành viên không hợp lệ.")
+        t.members.unshift(...t.members.splice(i,1))
+        this.resetReady(t)
+        return this.update(t)
       }
       case "queue": {
+        if (t.members.some(q=>q.offline || (t.members.length>1 && !q.ready)))
+          return error(p,"Tất cả thành viên phải sẵn sàng.")
         p.browsing=false
         const warm=[...this.matches].find(m=>!m.custom && !m.over && now<m.takeoff && m.teams.length<10)
         if (warm) {
@@ -237,9 +297,11 @@ export class Lobby {
     for (const member of m.roster.slice(-players.length))
       for (const q of existing) q.send({op:"joined",member,rule:m.rule,alive:m.alive})
     for (const p of players) this.begin(p,now)
+    this.social.sync()
   }
 
   seat(m,p,side,i) {
+    p.ready=false
     Object.assign(p,{match:m,side,alive:true,leftMatch:false,phase:"waiting",crouch:0,prone:0,shots:new Map(),hp:100,
       seq:0,nextShot:0,blast:0,lastState:0,pos:null,armor:{},life:{},bag:new Map([["melee",1]]),
       items:[],healAt:0,attackers:new Map(),outsideSince:0,motion:3,down:null,rescue:null,rescuer:null,
@@ -274,6 +336,7 @@ export class Lobby {
     }
     m.rule=schedule(m.alive)
     for (const p of m.players) this.begin(p,now)
+    this.social.sync()
   }
 
   back(p,now) {
@@ -290,6 +353,7 @@ export class Lobby {
   }
 
   tick(now) {
+    this.social.tick(now)
     for (const m of this.matches) {
       if (m.over) continue
       this.advance(m,now)

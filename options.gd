@@ -40,6 +40,7 @@ func apply():
 	var volume=clampf(float(option("volume",100)),0,100)
 	AudioServer.set_bus_mute(0,volume==0)
 	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(0.0001,volume/100)))
+	if g.in_menu and is_instance_valid(g.net.menu): g.net.menu.music_volume()
 	get_viewport().msaa_3d=Viewport.MSAA_2X if option("aa",true) else Viewport.MSAA_DISABLED
 	if DisplayServer.get_name()!="headless":
 		var full=DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN
@@ -101,14 +102,14 @@ func button(text,x,y,w,callback):
 		b.add_theme_stylebox_override(state,style)
 	return b
 
-func slider(key,title,y,low,high):
+func slider(key,title,y,low,high,initial=100):
 	caption(title,38,y,272,18)
 	var value=caption("",685,y,82,17,MINT)
 	var s=place(HSlider.new(),320,y+9,336,22,16)
 	s.min_value=low
 	s.max_value=high
 	s.step=1
-	s.value=option(key,100)
+	s.value=option(key,initial)
 	value.text="%d%%" % s.value
 	s.value_changed.connect(func(v):
 		value.text="%d%%" % v
@@ -124,13 +125,14 @@ func toggle(key,title,y,default_on=true):
 
 func settings():
 	clear_page("CÀI ĐẶT","Thay đổi có hiệu lực ngay và được lưu trên máy khi đóng.")
-	slider("volume","Âm lượng tổng",130,0,100)
-	slider("mouse","Độ nhạy chuột",188,25,250)
-	bar(36,241,724,1,TILE)
-	toggle("full","Toàn màn hình",260,false)
-	toggle("vsync","Đồng bộ dọc (VSync)",315)
-	toggle("aa","Khử răng cưa 2×",370)
-	toggle("feed","Thông báo hạ gục",425)
+	slider("volume","Âm lượng tổng",119,0,100)
+	slider("music","Nhạc nền sảnh",165,0,100,35)
+	slider("mouse","Độ nhạy chuột",211,25,250)
+	bar(36,259,724,1,TILE)
+	toggle("full","Toàn màn hình",275,false)
+	toggle("vsync","Đồng bộ dọc (VSync)",327)
+	toggle("aa","Khử răng cưa 2×",379)
+	toggle("feed","Thông báo hạ gục",431)
 	button("Khôi phục mặc định",36,498,224,func():
 		if cfg.has_section("settings"): cfg.erase_section("settings")
 		apply()

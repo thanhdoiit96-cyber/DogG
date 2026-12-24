@@ -1,8 +1,10 @@
-# DogG • Khe Gió 2.5.2
+# DogG • Khe Gió 2.6.0
 
 Game bắn súng low poly trên Windows 64-bit. Giải nén **DogG-Online-Windows.zip** và mở **DogG.exe**. Nếu đang ở thư mục dự án, dùng **build/DogG/DogG.exe**. Bản chơi độc lập, không cần cài Godot hay đăng nhập Cloudflare.
 
 ## Cập nhật game
+
+**Bản 2.6.0** thêm bạn bè, lời mời vào đội, nhường quyền đội trưởng và chủ phòng, kiểm tra sẵn sàng trước khi tìm trận thường và khoảng cách đến đồng đội theo mét. Nhạc nền chỉ phát trong sảnh. Vào **Cài đặt → Nhạc nền sảnh** để chỉnh âm lượng hoặc kéo về 0 để tắt.
 
 **Bản 2.5.2** hiển thị đồng đội bằng chấm màu trên bản đồ nhỏ và bản đồ mở bằng **M**. Màu của mỗi người trùng với danh sách đội và ping. Khi các biểu tượng chồng lên nhau, một nét ngắn nối chấm với vị trí thật. Dấu cộng đỏ trong vòng màu cho biết ai đang cần cứu.
 
@@ -29,7 +31,7 @@ Game xác minh chữ ký và nội dung gói trước khi nạp. Bản cập nh�
 Tất cả người chơi cần dùng bản mới hỗ trợ giao thức v4. Đấu thường và custom đều giới hạn **10 đội, 1–3 người mỗi đội, tối đa 30 người**. Đội cuối cùng còn người sống giành chiến thắng.
 
 1. Chọn **Đăng ký** để tạo tài khoản bằng tên 3–16 ký tự gồm chữ cái tiếng Anh, số hoặc dấu gạch dưới và mật khẩu 8–96 ký tự. Tên không phân biệt chữ hoa và chữ thường. Dùng **Đăng nhập** khi quay lại. Chưa hỗ trợ khôi phục mật khẩu. **Chơi khách** cho phép vào trận ngay, tên trong đội có dấu · ở đầu và không tích lũy XP.
-2. Sao chép **Mã đội** để mời bạn bè. Bạn bè nhập mã rồi chọn **Vào đội**. Đội trưởng bấm **Tìm trận thường**. Hai đội đầu tiên mở sảnh chờ 15 giây. Các đội khác có thể được ghép vào cho tới khi đủ 10 đội hoặc máy bay cất cánh.
+2. Bạn có sẵn một mã đội khi đăng nhập. Chọn **Tạo đội** khi đang một mình để lấy mã mới. Mời người chơi từ bảng bạn bè hoặc gửi **Mã đội** cho họ nhập ở ô **Vào đội**. Nếu có từ hai người, tất cả thành viên kể cả đội trưởng cần bấm **Sẵn sàng** trước khi đội trưởng chọn **Tìm trận thường**. Khi chơi một mình bạn có thể tìm ngay. Hai đội đầu tiên mở sảnh chờ 15 giây. Các đội khác có thể được ghép vào cho tới khi đủ 10 đội hoặc máy bay cất cánh.
 3. Chọn **Tạo custom**, đặt mật khẩu phòng nếu muốn và bấm **Tạo phòng**. Phòng xuất hiện trong **Danh sách phòng** cùng mã, chủ phòng, số người hiện có trên 30 và trạng thái khóa. Đội trưởng khác có thể bấm **Vào** hoặc nhập mã phòng. Với phòng khóa, nhập mật khẩu rồi bấm **Vào phòng**. Người biết mã tổ đội cũng phải qua bước kiểm tra mật khẩu khi đội đã ở trong phòng.
 4. Trong phòng custom, bấm một vị trí trống để chuyển vào đội mình chọn. Nhập tin nhắn rồi nhấn **Enter** hoặc **Gửi** để cả phòng cùng đọc. Mỗi tin tối đa 160 ký tự. Người vào sau không thấy tin cũ. Chat chỉ hiển thị trong phòng và được xóa khi rời phòng hoặc bắt đầu trận. Khi có ít nhất hai đội, chủ phòng bấm **Bắt đầu** để chốt danh sách. Sau trận, mọi người về tổ đội ban đầu. Trong sảnh chờ, có thể chạy, xem tuyến bay và đánh dấu điểm đáp. Từ khi máy bay cất cánh, chỉ người đã có mặt trong trận mới được kết nối lại.
 5. Nhấn **M** để mở bản đồ. **Chuột trái** đặt hoặc dời ping, **chuột phải** xóa ping của bạn. Mỗi thành viên có một màu. Chỉ bạn và đồng đội thấy điểm đánh dấu trên bản đồ, bản đồ nhỏ và trong cảnh 3D. Nhấn **M** hoặc **Esc** để đóng bản đồ.
@@ -37,6 +39,13 @@ Tất cả người chơi cần dùng bản mới hỗ trợ giao thức v4. Đ�
 7. Khi hạ đối thủ, đến gần hòm mang tên họ. Nhấn **F** hoặc **Tab** để mở hòm. Bấm khẩu súng muốn lấy để đưa vào ô trống và cầm ngay. Nếu đã đầy ô, kéo khẩu đó vào ô **1**, **2** hoặc **3** để thay súng. Khẩu cũ rơi xuống đất. Nhấn **Q** hoặc bấm nút cạnh tên hòm để chuyển giữa các hòm gần bạn và mặt đất. Đóng kho bằng **Tab** để tiếp tục chiến đấu. Mũ và giáp giữ độ bền sau đòn cuối, món đã vỡ không xuất hiện. Súng giữ đạn đã nạp, chế độ bắn và phụ kiện. Phụ kiện trùng với món đã mang sẽ rơi cạnh bạn. Đạn dự trữ, thuốc và vật phẩm rời giữ số lượng còn lại. Chỉ đội đối phương của người bị hạ mới nhặt được hòm. Đội thắng có thêm **45 giây** để nhặt đồ sau lần hạ cuối. Trang bị không chuyển sang trận mới.
 8. Trận online vẫn chạy khi mở kho, bản đồ hoặc menu. Nhấn **Esc** rồi **X** để rời trận. Khi chiến thắng, bạn có 45 giây nhặt đồ, hoặc nhấn **Enter** để xem bảng kết quả ngay. Từ bảng kết quả, nhấn **Enter** để về sảnh. Đội giữ mã và thành viên. Đội trưởng có thể tìm trận tiếp khi mọi người đã về.
 9. Khi mạng gián đoạn, giữ game mở. Game tự thử kết nối lại trong 30 giây. Nhân vật vẫn có thể bị hạ. Đóng game, hết hạn giữ chỗ hoặc máy chủ khởi động lại có thể làm mất chỗ trong trận. Ghi nhớ đăng nhập chỉ khôi phục tài khoản ở sảnh.
+
+## Bạn bè và tổ đội
+
+- Sau khi đăng nhập, nhập tên tài khoản ở bảng **Bạn bè** rồi chọn **Kết bạn**. Người nhận mở **Lời mời** và chọn **Đồng ý** hoặc **Từ chối**. Yêu cầu vẫn được lưu khi người nhận ngoại tuyến. Vào **Đã gửi** để thu hồi. Mỗi tài khoản có tối đa 64 bạn.
+- **Online** là đang ở sảnh, **In-game** là đang trong trận online, **Offline** là không kết nối. Đội trưởng có thể chọn **Mời đội** bên cạnh tên bạn bè hoặc nhập tên tài khoản rồi chọn **Mời vào đội**. Người nhận có 60 giây để chọn **Vào đội** hoặc **Từ chối**. Khách có thể tham gia bằng mã đội.
+- **Rời đội** đưa bạn về đội riêng. Đội trưởng bấm **Nhường** cạnh tên người nhận để chuyển quyền. Đổi thành viên, đổi đội trưởng hoặc hủy tìm trận sẽ đặt lại trạng thái sẵn sàng. Trong phòng custom, chủ phòng có thể chọn **Nhường chủ** cạnh đồng đội hoặc đội trưởng khác. Phòng custom vẫn dùng nút **Bắt đầu** riêng.
+- Trong trận, bảng đội bên trái hiển thị màu, tên, máu và khoảng cách theo mét kể cả khi đồng đội ở sau lưng. Khi nhìn về phía họ, khoảng cách cũng hiện trên đầu nhân vật.
 
 ## Cứu đồng đội trong trận thường và custom
 

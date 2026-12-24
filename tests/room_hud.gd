@@ -33,6 +33,12 @@ func check_minimap():
 		net.receive({"op":"state","id":member.id,"phase":"ground","pos":[240,14,-180],
 			"pose":[0,0,0,0,0,100],"weapon":"melee"})
 	net.peers.c.position=Vector3(-300,14,180)
+	var first=net.peers.b
+	first.position=g.body.position+Vector3(3,4,-12)
+	assert(g.hud.teammate_distance(first)=="13 m")
+	first.position=g.world.at(g.body.position.x+3,g.body.position.z-12)
+	await snap("squad-distance")
+	first.position=Vector3(240,14,-180)
 	var dots=zone.teammate_markers(rect,here)
 	assert(dots.size()==2 and dots[0].color==zone.PIN_COLORS[1] and dots[1].color==zone.PIN_COLORS[2])
 	assert(dots[0].pos.is_equal_approx(zone.map_pos(Vector2(240,-180),rect)))
@@ -61,6 +67,7 @@ func run():
 	g=current_scene
 	var net=g.net
 	var menu=net.menu
+	var music=weakref(menu.music)
 	var me={"id":"a","name":"KheGio"}
 	var slots=[]
 	slots.resize(30)
@@ -86,6 +93,7 @@ func run():
 	g.flight.phase="ground"
 	g.gear.visible=true
 	await check_minimap()
+	assert(music.get_ref()==null)
 	g.options.show_feed=true
 	for i in 23:
 		net.receive({"op":"out","alive":29-i,"id":str(i),"name":"NgườiChơi%02d" % i,

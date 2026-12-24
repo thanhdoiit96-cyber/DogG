@@ -276,6 +276,7 @@ func draw_entry():
 	if f.phase!="waiting":
 		panel(30,98,264,39,NIGHT)
 		txt("CÒN SỐNG    %d" % g.net.alive,48,124,17,TEAL)
+		draw_squad(143)
 	panel(cx-314,height-98,628,54,INK)
 	var action={"waiting":"WASD   Di chuyển","plane":"SPACE   Nhảy dù","chute":"WASD   Lái dù"}[f.phase]
 	txt(action,cx-282,height-65,18,GOLD)
@@ -327,11 +328,30 @@ func match_report():
 	txt("VỀ SẢNH",x+130,y+483,17)
 	if net.socket: txt("GIỮ ĐỘI    /    "+net.state.team,x+805,y+483,16,TEAL,1)
 
+func teammate_distance(peer):
+	var at=g.flight.plane.position if peer.phase=="plane" else peer.position
+	return "%d m" % roundi(g.body.position.distance_to(at))
+
+func draw_squad(y):
+	for member in g.flight.roster:
+		var peer=g.net.peers.get(member.id)
+		if not peer or not peer.friend or not peer.received: continue
+		var tint=g.zone.team_color(member.spawn)
+		panel(30,y,237,43,NIGHT)
+		draw_circle(Vector2(46,y+17),5,tint,true,-1,true)
+		draw_string(bold,Vector2(59,y+22),peer.tag,HORIZONTAL_ALIGNMENT_LEFT,127,14,PAPER)
+		txt(teammate_distance(peer),253,y+22,14,tint,1)
+		box(44,y+31,209,4,INK)
+		box(44,y+31,209*clampf(peer.hp/100.0,0,1),4,RED if peer.down else tint)
+		if peer.down: txt("+",186,y+23,20,RED,0.5)
+		y+=46
+
 func combat_log():
 	var net=g.net
 	panel(30,205,237,36,NIGHT)
 	txt("HẠ   %02d" % net.kills,45,229,16,GOLD)
 	txt("HỖ TRỢ   %02d" % net.assists,250,229,16,TEAL,1)
+	draw_squad(245)
 	draw_feed()
 
 func draw_feed():
@@ -431,11 +451,11 @@ func _draw():
 			for peer in g.net.peers.values():
 				if not peer.friend: continue
 				var pos=peer.position+Vector3.UP*(peer.eye_height()+0.48)
-				if peer.received and peer.visible and not g.camera.is_position_behind(pos):
+				if peer.received and peer.visible and g.camera.is_position_in_frustum(pos):
 					var at=g.camera.unproject_position(pos)
-					if peer.down:
-						txt("+  %s   •   %d m" % [peer.tag,roundi(peer.position.distance_to(g.body.position))],at.x,at.y,16,RED,0.5,true,true)
-					else: txt("%s  •  %d HP" % [peer.tag,peer.hp],at.x,at.y,15,TEAL,0.5,true,true)
+					var tag=("+  " if peer.down else "")+peer.tag+"   •   "+teammate_distance(peer)
+					if not peer.down: tag+="   •   %d HP" % peer.hp
+					txt(tag,at.x,at.y,15,RED if peer.down else TEAL,0.5,true,true)
 			panel(30,171,237,31,NIGHT)
 			txt("CÒN SỐNG   %d" % g.net.alive,42,192,14,TEAL)
 			txt("L    Nhật ký",253,192,13,LIGHT,1)

@@ -15,7 +15,7 @@ export default {
   }
 }
 
-const transient=new Set(["state","shot","blast","pong","correct","chat"])
+const transient=new Set(["state","shot","blast","pong","correct","chat","social","notice"])
 export class Arena extends DurableObject {
   accounts=new Accounts(this.ctx.storage.kv)
   lobby=new Lobby(this.accounts)
@@ -51,6 +51,7 @@ export class Arena extends DurableObject {
       for (const event of s.history) if (event.event>d.after) c.send(event)
       c.send({op:"resumed",hp:s.player.hp,downMs:Math.max(0,(s.player.down?.until||0)-Date.now()),phase:s.player.phase,pos:s.player.pos,
         elapsed:s.player.match ? (Date.now()-s.player.match.takeoff)/1000 : 0})
+      this.lobby.connection(s.player,true)
       return
     }
     if (d.op!=="hello" || typeof d.name!=="string" || this.sessions.size>=96) return c.close()
@@ -132,6 +133,7 @@ export class Arena extends DurableObject {
         if (s?.socket===c) {
           s.socket=null
           this.lobby.stopRescue(s.player)
+          this.lobby.connection(s.player,false)
           s.expires=Date.now()+30000
         }
         try {socket.close(1000,"Closed")} catch {}

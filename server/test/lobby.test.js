@@ -21,6 +21,10 @@ function setup() {
   return {join,lobby}
 }
 
+function readyTeam(leader) {
+  for (const p of leader.team.members) p.sendOp("ready",{ready:true})
+}
+
 test("party capacity, leadership transfer and cancel",()=>{
   const {join,lobby}=setup()
   const a=join("Nam"), b=join("Bao"), c=join("Hue"), d=join("Kim")
@@ -29,10 +33,13 @@ test("party capacity, leadership transfer and cancel",()=>{
   assert.equal(a.team.members.length,3)
   b.sendOp("queue")
   assert.equal(b.lastOp().op,"error")
+  readyTeam(a)
   a.sendOp("queue")
+  assert.equal(lobby.queue.size,1)
   lobby.disconnect(a)
   assert.equal(b.lastOp().leader,true)
   assert.equal(lobby.queue.size,0)
+  readyTeam(b)
   b.sendOp("queue")
   b.sendOp("cancel")
   assert.equal(c.lastOp().queued,false)
@@ -60,6 +67,7 @@ test("matchmaking, single loot owner, friendly fire, hit limits and end",()=>{
   const {join,lobby}=setup()
   const a=join("a"), b=join("b"), c=join("c")
   c.sendOp("join",{code:a.team.key})
+  readyTeam(a)
   a.sendOp("queue")
   b.sendOp("queue")
   assert.equal(c.lastOp().op,"start")
@@ -106,6 +114,7 @@ test("15-second gate, automatic jump, airborne protection and team-only pins",()
   const {join}=setup()
   const a=join("A"), b=join("B"), c=join("C")
   c.sendOp("join",{code:a.team.key})
+  readyTeam(a)
   a.sendOp("queue")
   b.sendOp("queue")
   a.sendOp("jump",{},15999)
@@ -135,6 +144,7 @@ test("enemy crate survives final kill, preserves gear, and has exclusive claims"
   const {join,lobby}=setup()
   const a=join("a"), b=join("b"), c=join("c")
   c.sendOp("join",{code:a.team.key})
+  readyTeam(a)
   a.sendOp("queue")
   b.sendOp("queue")
   for (const p of [a,b,c]) land(p)
@@ -216,6 +226,7 @@ test("join in warmup only, team and leader retained for rematch, reset score",()
   assert.ok(a.lastOp().leader)
   assert.equal(c.team,a.team)
   assert.equal(lobby.matches.size,0)
+  readyTeam(a)
   a.sendOp("queue")
   b.sendOp("queue")
   assert.equal(a.lastOp().roster.length,3)
@@ -268,6 +279,7 @@ test("regular warmup fills 10 teams of 3, keeps team 11 in queue and ends on las
     const p=join("Leader"+i)
     leaders.push(p)
     for (let j=0;j<2;j++) join("Mate"+j).sendOp("join",{code:p.team.key})
+    readyTeam(p)
     p.sendOp("queue")
   }
   const m=leaders[0].match
@@ -490,6 +502,7 @@ test("normal match wipe awards the winner once and excludes the player leaving",
   a.account="A"
   enemy.account="C"
   b.sendOp("join",{code:a.team.key})
+  readyTeam(a)
   a.sendOp("queue")
   enemy.sendOp("queue")
   for (const p of [a,b,enemy]) land(p)

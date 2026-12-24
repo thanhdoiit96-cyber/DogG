@@ -26,6 +26,7 @@ var selected_room=""
 var rooms=[]
 var offset=0
 var room_panel=Control.new()
+var friends=preload("res://friends.gd").new()
 var chat_panel=Control.new()
 var chat_room=""
 var chat_log=RichTextLabel.new()
@@ -37,16 +38,28 @@ var update_label
 var update_button
 var play_buttons=[]
 var next_check=0
+var music=AudioStreamPlayer.new()
+
+func music_volume():
+	var gain=clampf(float(g.options.option("music",35))/100.0,0.0,1.0)
+	music.volume_db=linear_to_db(maxf(0.00001,gain))
+	music.stream_paused=gain==0
 
 func setup(game):
 	g=game
 	net=g.net
+	add_child(music)
+	music.stream=preload("res://brand/khe-gio.ogg")
+	music.play()
+	music_volume()
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	normal.font_names=PackedStringArray(["Segoe UI","Arial"])
 	bold.font_names=normal.font_names
 	bold.font_weight=800
 	add_child(page)
 	add_child(room_panel)
+	add_child(friends)
+	friends.setup(self)
 	add_child(chat_panel)
 	setup_chat()
 	if Updates.enabled:
@@ -118,6 +131,7 @@ func layout():
 	page.position=Vector2(roundf((size.x-1366)*0.5)+70,roundf((size.y-768)*0.5)+45)
 	chat_panel.position=page.position
 	room_panel.position=page.position+Vector2(509,52)
+	friends.position=page.position+Vector2(744,124)
 	queue_redraw()
 
 func _draw():
@@ -260,6 +274,7 @@ func refresh():
 	render_rooms()
 	if update_panel: update_panel.visible=s.is_empty() or not can_play()
 	message=label("",25,513,432,14,MINT,false)
+	friends.render()
 	button("Cài đặt",0,595,156,39,g.options.settings)
 	button("Lịch sử trận",166,595,156,39,func():
 		g.options.history(player_name.text if net.state.is_empty() else net.nickname))
@@ -283,15 +298,27 @@ func refresh():
 	if browsing or creating:
 		custom_page()
 		return
-	label("ĐỘI   %d / 3" % s.members.size(),25,143,180,20)
+	label("ĐỘI   %d / 3" % s.members.size(),25,143,125,20)
 	button("Mã đội   "+s.team+"   ⧉",229,139,226,37,func(): copy_code(s.team))
+	var party=s.members.size()>1
+	var ready=false
 	for i in 3:
-		var name_tag="—   Chỗ trống"
+		var y=183+i*35
 		if i<s.members.size():
 			var member=s.members[i]
-			name_tag=member.name+("   •   Bạn" if member.id==s.id else "")
-		label("%02d    " % (i+1)+name_tag,25,183+i*29,300,16,WHITE if i<s.members.size() else GRAY)
-		if i==0: label("ĐỘI TRƯỞNG",331,183,123,13,GOLD)
+			var mine=member.id==s.id
+			if mine: ready=member.get("ready",false)
+			label(("%02d   " % (i+1))+member.name+("  • Bạn" if mine else ""),25,y,219,15,GOLD if i==0 else WHITE)
+			if party and not s.queued and not s.busy:
+				var ok=member.get("ready",false)
+				label("Mất mạng" if member.get("offline",false) else ("Sẵn sàng" if ok else "Đang chờ"),246,y,92,13,MINT if ok else GRAY)
+				if i>0 and s.leader:
+					var give=button("Nhường",343,y,112,29,func(): net.send({"op":"promote","id":member.id}))
+					give.add_theme_font_size_override("font_size",13)
+					give.tooltip_text="Nhường đội trưởng cho "+member.name
+					give.disabled=member.get("offline",false)
+			if i==0: label("ĐỘI TRƯỞNG",345,y,110,13,GOLD)
+		else: label("%02d   Chỗ trống" % (i+1),25,y,240,15,GRAY)
 	if s.busy:
 		label("Đồng đội vẫn đang trong trận.",25,318,420,20,GOLD)
 		label("Giữ nguyên mã đội và chờ họ về sảnh.",25,356,425,16,GRAY,false)
@@ -301,17 +328,26 @@ func refresh():
 		label("Các đội khác có thể vào trước khi cất cánh.",25,356,425,16,GRAY,false)
 		if s.leader: button("Hủy tìm",25,453,430,45,func(): net.send({"op":"cancel"}))
 		else: leave_button()
-	elif s.leader:
-		code=field("Mã đội",25,281,127,6)
-		play_button("Vào đội",162,281,124,48,func(): submit("join"))
-		button("Rời đội" if s.members.size()>1 else "Đăng xuất",296,281,159,48,leave)
-		play_button("TÌM TRẬN THƯỜNG",25,347,430,54,func(): net.send({"op":"queue"}),true)
-		play_button("Tạo custom",25,417,204,48,func(): custom(true))
-		play_button("Danh sách phòng",239,417,216,48,func(): custom(false))
-		label("Tối đa 10 đội    /    1–3 người mỗi đội",25,475,420,14,GRAY,false)
 	else:
-		label("Đang chờ đội trưởng chọn trận.",25,329,430,18,GOLD)
-		leave_button()
+		if party:
+			button("Hủy sẵn sàng" if ready else "Sẵn sàng",25,299,260,48,func(): net.send({"op":"ready","ready":not ready}),not ready)
+			button("Rời đội",295,299,160,48,leave)
+		else:
+			play_button("Tạo đội",25,299,104,48,func(): net.send({"op":"createTeam"}))
+			code=field("Mã đội",137,299,102,6)
+			code.add_theme_font_size_override("font_size",15)
+			code.text_submitted.connect(func(_v): submit("join"))
+			play_button("Vào đội",247,299,94,48,func(): submit("join"))
+			button("Đăng xuất",349,299,106,48,leave)
+		if s.leader:
+			var can_queue=not party or s.get("allReady",false)
+			var queue=play_button("TÌM TRẬN THƯỜNG" if can_queue else "CHỜ CẢ ĐỘI SẴN SÀNG",25,362,430,52,func(): net.send({"op":"queue"}),can_queue)
+			queue.disabled=not can_queue or not can_play()
+			play_button("Tạo custom",25,429,204,48,func(): custom(true))
+			play_button("Danh sách phòng",239,429,216,48,func(): custom(false))
+		else:
+			label("Chờ đội trưởng tìm trận." if ready else "Bấm Sẵn sàng để cùng tìm trận.",25,373,430,18,GOLD)
+			label("Khi đổi thành viên, cả đội cần xác nhận lại.",25,414,430,15,GRAY,false)
 	if net.save_failed:
 		status("Đã đăng nhập. Máy này không lưu được phiên.",true)
 	elif s.profile!=null:
@@ -501,7 +537,12 @@ func render_seats(s):
 				b.add_theme_color_override("font_color",GRAY)
 			else:
 				var mine=member.id==s.id
-				room_label("   "+member.name+("    •    Bạn" if mine else ""),x,row_y-3,328,15,GOLD if mine else WHITE)
+				var same_team=s.members.any(func(m): return m.id==member.id)
+				var transfer=s.host and not mine and (same_team or member.get("leader",false))
+				room_label("   "+member.name+("    •    Bạn" if mine else ""),x,row_y-3,220 if transfer else 328,15,GOLD if mine else WHITE)
+				if transfer:
+					var give=room_button("Nhường chủ",x+221,row_y,112,25,func(): net.send({"op":"transfer","id":member.id}))
+					give.add_theme_font_size_override("font_size",12)
 
 func choose_seat(index):
 	net.send({"op":"seat","index":index})
