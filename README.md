@@ -1,8 +1,10 @@
-# DogG • Khe Gió 2.6.0
+# DogG • Khe Gió 2.6.5
 
 Game bắn súng low poly trên Windows 64-bit. Giải nén **DogG-Online-Windows.zip** và mở **DogG.exe**. Nếu đang ở thư mục dự án, dùng **build/DogG/DogG.exe**. Bản chơi độc lập, không cần cài Godot hay đăng nhập Cloudflare.
 
 ## Cập nhật game
+
+**Bản 2.6.5** cập nhật bot trong trận thường và đồng bộ vòng bo ngẫu nhiên giữa máy chủ, bản đồ và cảnh 3D.
 
 **Bản 2.6.0** thêm bạn bè, lời mời vào đội, nhường quyền đội trưởng và chủ phòng, kiểm tra sẵn sàng trước khi tìm trận thường và khoảng cách đến đồng đội theo mét. Nhạc nền chỉ phát trong sảnh. Vào **Cài đặt → Nhạc nền sảnh** để chỉnh âm lượng hoặc kéo về 0 để tắt.
 
@@ -55,15 +57,15 @@ Khi hết máu mà vẫn còn đồng đội có thể cứu, bạn có tối đ
 
 ## Bản đồ Khe Gió online
 
-Bản đồ hiển thị đủ 1,2 × 1,2 km. Máy chủ chốt bán kính bo đầu, thời gian chờ và tuyến bay theo số người có mặt khi máy bay cất cánh. Bộ đếm **Còn sống** tính tất cả người chơi chưa bị loại, kể cả người đang chờ cứu.
+Viền xanh quanh bản đồ khi mới vào trận cho biết toàn bộ khu vực đang an toàn. Vòng xanh ban đầu có bán kính **850 m**, phủ cả bốn góc bản đồ 1,2 × 1,2 km. Vòng trắng chỉ đích kế tiếp. Khi thu, cả tâm và bán kính vòng xanh thay đổi dần. Mỗi vòng trắng nằm trọn trong vòng trước. Máy chủ chốt lịch lúc cất cánh và giữ nguyên khi số người còn sống thay đổi hoặc khi kết nối lại.
 
-| Số người | Bán kính ban đầu | Chờ thu bo từ lúc cất cánh |
-| --- | --- | --- |
-| 2 | 340 m | 65 giây |
-| 9 | 400 m | 73 giây |
-| 16 | 460 m | 80 giây |
-| 23 | 520 m | 88 giây |
-| 30 | 580 m | 95 giây |
+Lần thu đầu bắt đầu sau 65–95 giây kể từ khi cất cánh, tùy số người tham gia kể cả bot. Mỗi lần thu kéo dài 66 giây, cách nhau 18 giây. Sau sáu lần thu, vùng an toàn còn bán kính 18 m. Lần thứ bảy khép hẳn vòng bo. Ngoài bo mất 1, 2, 3, 4, 5, 7 rồi 10 HP mỗi giây. Bộ đếm **Còn sống** tính cả người đang chờ cứu.
+
+### Bot trong trận thường
+
+Nếu chỉ có một đội tìm trận, sau 60 giây máy chủ mở sảnh chờ 15 giây. Khi đội đầu tiên đã chờ tổng cộng ít nhất 60 giây tại thời điểm cất cánh, bot lấp chỗ trống cho đủ 10 đội, mỗi đội 3 thành viên. Bot có tên BOT-xx. Trận ghép nhanh trước mốc này và phòng custom chỉ có người chơi. Máy chủ không thêm bot giữa trận.
+
+Bot nhảy dù theo đội, nhặt súng, đạn và giáp trên bản đồ, tìm đồng đội, ưu tiên vào bo và cứu người bị hạ khi có thể. Bot kiểm tra tầm nhìn qua địa hình, vật cản và khói, tìm đến khu vực có tiếng súng, bắn từng loạt và tìm chỗ nấp khi bị thương. Đường đi dùng dữ liệu độ cao và hộp va chạm tĩnh của Khe Gió. Bot có thể bị kẹt ở cửa hẹp hoặc cụm vật cản phức tạp.
 
 ## Thành tích và cài đặt
 
@@ -204,7 +206,7 @@ Thanh xanh biểu thị máu. Thanh vàng biểu thị thể lực. Khói cản 
 
 ## Phạm vi
 
-Chế độ sinh tồn dùng vòng bo làm thử thách. Sân tập có tám bia, có bia di chuyển và chế độ phản công. Nhảy dù chỉ có ở trận online. Chưa có phương tiện tự lái hoặc đối thủ AI tự do di chuyển. Nhân vật bảo vệ dùng khung xương 17 khớp và các tư thế điều khiển bằng mã trong Godot. Một số động tác có thể xuyên nhẹ qua trang phục hoặc vật cản khi đứng sát.
+Chế độ sinh tồn dùng vòng bo làm thử thách. Sân tập có tám bia, có bia di chuyển và chế độ phản công. Nhảy dù chỉ có ở trận online. Chơi đơn chưa có bot. Chưa có phương tiện tự lái. Nhân vật bảo vệ dùng khung xương 17 khớp và các tư thế điều khiển bằng mã trong Godot. Một số động tác có thể xuyên nhẹ qua trang phục hoặc vật cản khi đứng sát.
 
 ## Máy chủ Cloudflare
 
@@ -212,9 +214,11 @@ Máy khách Windows kết nối tới `wss://red-mesa-khe-gio.thanhdoi-it96.work
 
 Một Durable Object giữ tối đa 96 phiên trong bộ nhớ. Máy chủ đối chiếu phiên bản, giữ chỗ khi mất mạng, quản lý đội, lịch bay, nhặt đồ, trang bị, đạn theo cỡ, giáp, máu, hồi máu, sát thương bo và kết quả. Máy chủ kiểm tra tốc độ di chuyển, nhịp bắn, tầm đạn và vật cản tĩnh. Máy khách vẫn tính đường đạn chi tiết, vùng trúng và chuyển động. Kiểm tra này có giới hạn, nhất là với độ trễ cao, cửa sổ, góc nghiêng và vật cản di động. Tài khoản, XP, số trận và số trận thắng được lưu bằng SQLite của Durable Object `khe-gio-accounts`. Giữ nguyên tên này khi nâng phiên bản để giữ dữ liệu người chơi. Lịch sử chi tiết thuộc máy cục bộ. Triển khai lại Worker có thể ngắt các phiên. Theo dõi mức sử dụng Cloudflare khi có nhiều kết nối.
 
-Sau khi thay đổi vị trí vật phẩm hoặc hình va chạm, chạy `godot --headless --path . --script tools/online_map.gd` để cập nhật **server/layout.json**. Danh mục súng và số phiên bản máy chủ lấy từ **weapons.gd** và **release.txt** qua **server/catalog.js**. Mỗi lần tăng phiên bản cần triển khai cả hai Worker.
+Sau khi thay đổi địa hình, vị trí vật phẩm hoặc hình va chạm, chạy `godot --headless --path . --script tools/online_map.gd` để cập nhật **server/layout.json** và **server/terrain.json**. Danh mục súng và số phiên bản máy chủ lấy từ **weapons.gd** và **release.txt** qua **server/catalog.js**. Mỗi lần tăng phiên bản cần triển khai cả hai Worker.
 
 Quản trị viên có thể chạy các lệnh sau trong **server/** với Node.js 24. `npm.cmd ci` cài phiên bản Wrangler đã khóa. `npm.cmd test` tạo danh mục súng rồi chạy bài kiểm thử cục bộ. `npm.cmd run dev` chạy Worker thử nghiệm cục bộ. `npm.cmd run deploy` cập nhật Worker thật trên tài khoản Wrangler hiện tại. Khi chuyển miền, cập nhật ENDPOINT trong online.gd và xuất lại game. `node --use-system-ca smoke.js` kiểm tra phòng riêng trực tuyến. `queue-smoke.js` dùng hàng chờ thật nên chỉ chạy khi máy chủ thử nghiệm đang trống. Cả hai nhận URL WebSocket thay thế qua đối số đầu tiên. `node account-smoke.js` kiểm tra đăng ký và phòng có khóa với 30 người trên Worker cục bộ ở cổng 8787. Khi chạy thử từ Godot editor, đặt biến môi trường RED_MESA_LOCAL=1 để dùng máy chủ này.
+
+Để kiểm tra bot từ đầu đến cuối, chạy Worker cục bộ trên cổng 8787 với hàng chờ trống rồi chạy `godot --headless --path . --script tests/bot_match.gd` ở gốc dự án. Bài thử dùng kết nối khách cục bộ, mất khoảng hai phút. Dùng `godot --headless --path . --script tests/room_hud.gd` để kiểm tra minimap và các mốc thu bo.
 
 ## Phát hành bản cập nhật
 

@@ -51,6 +51,7 @@ export class Lobby {
 
   resetReady(t) {
     this.queue.delete(t)
+    delete t.queueAt
     for (const q of t.members) q.ready=false
   }
 
@@ -167,7 +168,10 @@ export class Lobby {
 
   receive(p,d,now=Date.now(),proof=null) {
     if (!this.players.has(p)) return
-    if (d.op==="ping") return p.send({op:"pong"})
+    if (d.op==="ping") {
+      const m=p.match
+      return p.send(m?.airborne && !m.over ? {op:"pong",elapsed:(now-m.takeoff)/1000} : {op:"pong"})
+    }
     if (p.match) {
       if (d.op==="back") return this.back(p,now)
       return this.play(p,d,now)
@@ -272,8 +276,7 @@ export class Lobby {
         }
         const [other]=this.queue
         if (other) {
-          const waited=now-(other.queueAt||now)>=60000
-          return this.start([other,t],now,null,waited)
+          return this.start([other,t],now)
         }
         t.queueAt=now
         this.queue.add(t)
@@ -299,7 +302,7 @@ export class Lobby {
     const existing=[...m.players]
     const offset=m.roster.filter(q=>q.side===side).length
     for (const [i,p] of players.entries()) this.seat(m,p,side,offset+i)
-    m.rule=schedule(m.alive)
+    m.rule=schedule(m.alive,m.seed)
     for (const member of m.roster.slice(-players.length))
       for (const q of existing) q.send({op:"joined",member,rule:m.rule,alive:m.alive})
     for (const p of players) this.begin(p,now)
@@ -327,15 +330,15 @@ export class Lobby {
   }
 
   start(teams,now,slots=null,forceBots=false) {
-    const queuedAt=teams.map(t=>t.queueAt).filter(Number.isFinite)
-    const botDeadline=queuedAt.length?Math.min(...queuedAt)+60000:Infinity
+    const botDeadline=slots ? Infinity : Math.min(...teams.map(t=>t.queueAt??now))+60000
     const m={teams,custom:!!slots,alive:0,seed:crypto.getRandomValues(new Uint32Array(1))[0],roster:[],scores:[],
       players:new Set(),over:false,pending:new Map(),drops:0,takeoff:now+WAIT,airborne:false,
-      botFilled:false,botEligible:forceBots,botDeadline,botNext:now,botSpawn:now}
+      botEligible:forceBots || now+WAIT>=botDeadline}
     this.matches.add(m)
     populate(m)
     for (const [side,t] of teams.entries()) {
       this.queue.delete(t)
+      delete t.queueAt
       if (t.room) this.rooms.delete(t.room.key)
       t.room=null
       for (const [i,p] of t.members.entries()) {
@@ -343,7 +346,7 @@ export class Lobby {
         this.seat(m,p,Math.floor(seat/3),seat%3)
       }
     }
-    m.rule=schedule(m.alive)
+    m.rule=schedule(m.alive,m.seed)
     for (const p of m.players) this.begin(p,now)
     this.social.sync()
   }
@@ -356,7 +359,10 @@ export class Lobby {
       else this.out(p,now,null,"leave")
     }
     m.players.delete(p)
-    if (!m.players.size) this.matches.delete(m)
+    if (![...m.players].some(q=>!q.bot)) {
+      this.matches.delete(m)
+      this.bots.remove(m)
+    }
     p.match=null
     this.update(p.team)
   }
@@ -364,17 +370,18 @@ export class Lobby {
   tick(now) {
     this.social.tick(now)
     const queued=[...this.queue]
-    if (queued.length===1 && now-(queued[0].queueAt||now)>=60000) {
+    if (queued.length===1 && now-(queued[0].queueAt??now)>=60000) {
       this.queue.delete(queued[0])
       this.start([queued[0]],now,null,true)
     }
     for (const m of this.matches) {
       if (m.over) continue
       this.advance(m,now)
-      this.bots.tick(m,now)
       if (!m.airborne) continue
       const elapsed=(now-m.takeoff)/1000
-      const {phase,radius}=circle(m.rule,elapsed)
+      const zone=circle(m.rule,elapsed)
+      this.bots.tick(m,now,zone)
+      const {phase,radius,center}=zone
       for (const p of m.players) {
         if (!p.alive || m.over) continue
         if (p.down && now>=p.down.until) {
@@ -384,7 +391,7 @@ export class Lobby {
         if (p.rescue && !this.canRescue(p,p.rescue.target,now)) this.stopRescue(p)
         if (p.phase==="chute" && now-p.jumpAt>45000) this.out(p,now,null,"timeout")
         if (p.phase!=="ground") continue
-        if (radius>0 && Math.hypot(p.pos[0],p.pos[2])<=radius) p.outsideSince=0
+        if (radius>0 && Math.hypot(p.pos[0]-center[0],p.pos[2]-center[1])<=radius) p.outsideSince=0
         else {
           p.outsideSince ||= now
           while (now-p.outsideSince>=1000 && p.alive && !m.over) {
@@ -406,14 +413,11 @@ export class Lobby {
 
   // Use a single server clock even when all clients are reconnecting.
   advance(m,now) {
-    if (!m.botFilled && (m.botEligible || now>=m.botDeadline) && !m.custom && now>=m.takeoff)
-      this.bots.ensure(m,now)
-    if (m.botFilled) m.rule=schedule(m.alive)
     if (now<m.takeoff || m.over) return
     if (!m.airborne) {
+      if (m.botEligible && !m.custom) this.bots.ensure(m)
       m.airborne=true
-      m.rule=schedule(m.alive)
-      for (const q of m.players) if (q.bot) q.phase="plane"
+      if (!m.botFilled) m.rule=schedule(m.alive,m.seed)
       for (const q of m.players) q.phase="plane"
       broadcast(m,{op:"flight",rule:m.rule,alive:m.alive,elapsed:(now-m.takeoff)/1000})
     }
@@ -482,6 +486,7 @@ export class Lobby {
     this.stopRescue(q)
     q.down=null
     q.hp=30
+    q.prone=0
     q.attackers.clear()
     q.motion=2
     broadcast(q.match,{op:"revived",id:q.id,hp:q.hp})
@@ -641,6 +646,7 @@ export class Lobby {
         p.nextShot=Math.max(p.nextShot,now)+60000/gun.rpm
         for (const [id,s] of p.shots) if (now-s.at>2400) p.shots.delete(id)
         p.shots.set(d.seq,{gun,weapon:d.weapon,at:now,eye:eye(p),origin:p.pos,left:gun.pellets})
+        if (!melee) this.bots.hear(m,p,now,d.quiet===true && p.bag.has("silencer"))
         return relay({op:"shot",weapon:d.weapon,to:d.to,quiet:d.quiet===true && p.bag.has("silencer")})
       }
       case "hit": {
@@ -660,6 +666,7 @@ export class Lobby {
         if (!validPos(d.pos) || distance(p.pos,d.pos)>100 || now-p.blast<450 ||
             !spend(p,smoke?"ammo4":"ammo3")) return
         p.blast=now
+        if(smoke) this.bots.smoke(m,d.pos,now)
         relay({op:"blast",pos:d.pos,smoke})
         if (!smoke) for (const q of m.players) {
           if (!q.pos || (q!==p && q.side===p.side)) continue

@@ -335,6 +335,10 @@ func remember(outcome):
 func receive(d):
 	var k=g.gear
 	match d.op:
+		"pong":
+			# Catch up after a stalled frame or time spent in the background.
+			if g.online and result=="" and victory_left<=0 and d.has("elapsed") and d.elapsed>g.zone.online_elapsed+0.3:
+				g.zone.sync_online(d.elapsed)
 		"session":
 			token=d.token
 			save_failed=false

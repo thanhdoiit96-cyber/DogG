@@ -22,6 +22,11 @@ func save_layout():
 		cover.append(coords(hit.global_position-half)+coords(hit.global_position+half))
 	var file=FileAccess.open("res://server/layout.json",FileAccess.WRITE)
 	file.store_string(JSON.stringify({"cover":cover,"points":points,"drops":world.drops.map(coords)})+"\n")
+	# Centimetres on the same triangle grid used by Valley.floor_at().
+	var samples=PackedInt32Array()
+	for h in world.heights: samples.append(roundi(h*100))
+	var terrain=FileAccess.open("res://server/terrain.json",FileAccess.WRITE)
+	terrain.store_string(JSON.stringify({"edge":world.EDGE,"step":world.STEP,"cm":samples})+"\n")
 	print(cover.size()," boxes, ",points.size()," items, ",world.drops.size()," landing sites")
 	quit()
 

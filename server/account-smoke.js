@@ -77,7 +77,7 @@ try {
   await presence("in_game")
   for (const d of packets) {
     assert.equal(d.alive,30)
-    assert.equal(d.rule.radius,580)
+    assert.equal(d.rule.radius,850)
     assert.equal(new Set(d.roster.map(r=>r.side)).size,10)
     assert.equal(d.custom,true)
   }

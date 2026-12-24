@@ -12,6 +12,7 @@ var next_center=Vector2.ZERO
 var next_radius=0.0
 var start=Vector2.ZERO
 var initial=850.0
+var online_elapsed=0.0
 var phase=0
 var clock=0.0
 var moving=false
@@ -54,8 +55,7 @@ void fragment(){
 	reset()
 
 func reset():
-	if g.online: rng.seed=g.match_seed
-	else: rng.randomize()
+	rng.randomize()
 	radius=850
 	center=Vector2.ZERO
 	phase=0
@@ -64,7 +64,8 @@ func reset():
 	won=false
 	expanded=false
 	pins.clear()
-	plan()
+	if g.online: sync_online(0.0)
+	else: plan()
 	refresh_wall()
 
 func plan():
@@ -73,17 +74,6 @@ func plan():
 	next_radius=PHASES[phase][0]
 	clock=PHASES[phase][1]
 	moving=false
-	if g.online:
-		var rule=g.net.rule
-		center=Vector2.ZERO
-		start=center
-		next_center=center
-		initial=rule.edges[phase]
-		radius=initial
-		next_radius=rule.edges[phase+1]
-		clock=rule.wait if phase==0 else rule.rest
-		refresh_wall()
-		return
 	for i in 30:
 		var offset=Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(0.38,0.87)*minf(radius-next_radius,143)
 		var point=start+offset
@@ -94,7 +84,7 @@ func plan():
 	next_center=start
 
 func refresh_wall():
-	wall.visible=radius<849
+	wall.visible=radius>0 and radius<849
 	wall.position=Vector3(center.x,58,center.y)
 	wall.scale=Vector3(maxf(radius,0.01),1,maxf(radius,0.01))
 
@@ -103,52 +93,40 @@ func player():
 
 func sync_online(elapsed):
 	if not g.online or elapsed<0: return
+	online_elapsed=elapsed
 	var rule=g.net.rule
-	phase=0
-	moving=false
-	if elapsed<rule.wait:
-		phase=0
-		radius=rule.edges[0]
-		center=Vector2.ZERO
-		start=center
-		initial=radius
-		next_center=center
-		next_radius=rule.edges[1]
-		clock=rule.wait-elapsed
-		refresh_wall()
-		return
-	var t=elapsed-rule.wait
 	var cycle=rule.move+rule.rest
-	phase=clampi(floori(t/cycle),0,6)
-	var in_cycle=fposmod(t,float(cycle))
+	var t=elapsed-rule.wait
+	phase=clampi(floori((t+rule.rest)/cycle),0,rule.edges.size()-2)
+	var local_time=t-phase*cycle
+	var f=clampf(local_time/rule.move,0.0,1.0)
+	start=Vector2(rule.centers[phase][0],rule.centers[phase][1])
+	next_center=Vector2(rule.centers[phase+1][0],rule.centers[phase+1][1])
 	initial=rule.edges[phase]
 	next_radius=rule.edges[phase+1]
-	start=Vector2.ZERO
-	center=Vector2.ZERO
-	next_center=Vector2.ZERO
-	radius=initial
-	if in_cycle<rule.move:
-		moving=true
-		var f=in_cycle/rule.move
-		radius=lerpf(initial,next_radius,f)
-		clock=maxf(0,rule.move-in_cycle)
-	else:
-		moving=false
-		radius=next_radius
-		clock=maxf(0,cycle-in_cycle)
+	center=start.lerp(next_center,f)
+	radius=lerpf(initial,next_radius,f)
+	moving=local_time>=0 and local_time<rule.move
+	clock=-local_time if local_time<0 else maxf(0,rule.move-local_time)
+	outside=radius<=0 or player().distance_to(center)>radius
 	refresh_wall()
 
 func update(dt):
 	if won or g.hp<=0: return
+	if g.online:
+		var was_moving=moving
+		sync_online(online_elapsed+dt)
+		if moving and not was_moving: g.tell("VÒNG BO ĐANG THU")
+		return
 	clock=maxf(0,clock-dt)
 	var spec=PHASES[phase]
 	if moving:
-		var f=1-clock/(g.net.rule.move if g.online else spec[2])
+		var f=1-clock/spec[2]
 		center=start.lerp(next_center,f)
 		radius=lerpf(initial,next_radius,f)
 		refresh_wall()
-	outside=player().distance_to(center)>radius or (g.online and radius<=0)
-	if outside and not g.online:
+	outside=player().distance_to(center)>radius
+	if outside:
 		hurt_clock+=dt
 		while hurt_clock>=1 and g.hp>0:
 			hurt_clock-=1
@@ -159,12 +137,12 @@ func update(dt):
 	if clock>0 or g.hp<=0: return
 	if not moving:
 		moving=true
-		clock=g.net.rule.move if g.online else spec[2]
+		clock=spec[2]
 		g.tell("VÒNG BO ĐANG THU")
 	elif phase+1<PHASES.size():
 		phase+=1
 		plan()
-	elif not outside and not g.online:
+	elif not outside:
 		won=true
 		expanded=false
 		g.gear.open=false
@@ -294,9 +272,9 @@ func draw_map(h,r,big):
 			h.draw_colored_polygon(PackedVector2Array([to+Vector2(6,0),to+Vector2(-4,5),to+Vector2(-4,-5)]),h.GOLD)
 	var here=map_pos(player(),r)
 	var goal=map_pos(next_center,r)
-	if player().distance_to(next_center)>next_radius:
+	if radius>0 and player().distance_to(next_center)>next_radius:
 		h.draw_dashed_line(here,goal,PALE,1.5,5)
-	if radius<849:
+	if radius>0 and radius<849:
 		var a=map_pos(center,r)
 		# Clip the current boundary to the map while the first phase moves.
 		var last=a+Vector2.RIGHT*radius*scale_map
@@ -304,7 +282,8 @@ func draw_map(h,r,big):
 			var pt=a+Vector2.from_angle(j*TAU/144.0)*radius*scale_map
 			if r.has_point(pt) and r.has_point(last): h.draw_line(last,pt,BLUE,2.6,true)
 			last=pt
-	h.draw_arc(goal,next_radius*scale_map,0,TAU,144,PALE,1.8,true)
+	if next_radius>0: h.draw_arc(goal,next_radius*scale_map,0,TAU,144,PALE,1.8,true)
+	elif radius>0: h.draw_circle(goal,2,PALE)
 	var drop=g.gear.drop
 	if drop.phase!="waiting":
 		var p=map_pos(Vector2(drop.position.x,drop.position.z),r)
@@ -318,7 +297,7 @@ func draw_map(h,r,big):
 	var dir=Vector2(-sin(g.yaw),-cos(g.yaw))
 	h.draw_circle(here,6,INK)
 	h.draw_colored_polygon(PackedVector2Array([here+dir*11,here-dir*5+dir.orthogonal()*5,here-dir*5-dir.orthogonal()*5]),h.GOLD)
-	h.draw_rect(r,PALE,false,1)
+	h.draw_rect(r,BLUE if radius>=849 else PALE,false,2 if radius>=849 else 1)
 
 func draw(h):
 	var x=h.width-234
@@ -341,7 +320,7 @@ func draw(h):
 		h.txt("1,2 × 1,2 km    •    %d còn sống" % g.net.alive if g.online else "1,2 × 1,2 km    •    10 khu vực",tx,top+95,16,PALE)
 		h.txt("VÒNG %d / %d" % [phase+1,PHASES.size()],tx,top+161,18,BLUE)
 		h.txt(time_text,tx,top+215,42,PALE)
-		h.txt("Đang thu bo" if moving else "Chờ thu bo",tx,top+245,17,PALE)
+		h.txt("Toàn bản đồ an toàn" if radius>=849 else ("Bo đã khép" if radius<=0 else ("Đang thu bo" if moving else "Chờ thu bo")),tx,top+245,17,PALE)
 		h.txt("Cách vùng mới    %d m" % target,tx,top+288,17,h.GOLD)
 		h.txt("Ngoài bo    −%d HP/s" % PHASES[phase][3],tx,top+319,16,PALE)
 		var keys=["Vị trí của bạn","Vòng hiện tại","Vòng kế tiếp","Hòm tiếp tế"]
@@ -360,7 +339,7 @@ func draw(h):
 		h.txt("TUYẾN BAY    →",x+12,245,15,h.GOLD)
 		h.txt("M   BẢN ĐỒ VÀ PING",x+12,278,14,h.TEAL)
 		return
-	h.txt("BO %d   %s" % [phase+1,"THU" if moving else "CHỜ"],x+12,245,14,BLUE)
+	h.txt("BO ĐÃ KHÉP" if radius<=0 else "BO %d   %s" % [phase+1,"THU" if moving else "CHỜ"],x+12,245,14,BLUE)
 	h.txt(time_text,x+196,246,19,h.GOLD,1)
 	h.txt("M   BẢN ĐỒ",x+12,278,13,PALE)
-	h.txt("%d m" % target if target>0 else "TRONG BO",x+196,278,13,h.GOLD if target>0 else h.TEAL,1)
+	h.txt("NGOÀI BO" if radius<=0 else ("%d m" % target if target>0 else "TRONG BO"),x+196,278,13,h.GOLD if target>0 else h.TEAL,1)

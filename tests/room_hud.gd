@@ -88,8 +88,21 @@ func run():
 	assert(not menu.chat_input.has_undo())
 	print("Chat cleared on exit")
 	net.receive({"op":"start","custom":true,"id":"a","team":"ABCDEF","alive":30,"plan":[],"seed":456,
-		"rule":{"from":-510,"to":510,"wait":95,"rest":18,"move":45,"edges":[580,450,330,210,110,65,18,0]},
+		"rule":{"from":-510,"to":510,"wait":95,"rest":18,"move":45,"edges":[850,450,330,210,110,65,18,0],
+			"centers":[[0,0],[120,-40],[70,-40],[90,-60],[125,-80],[105,-80],[110,-94],[110,-94]]},
 		"wait":15,"flight":12,"roster":[{"side":0,"id":"a","name":"KheGio","spawn":0}]})
+	var zone=g.zone
+	assert(zone.radius==850 and zone.next_center==Vector2(120,-40))
+	net.receive({"op":"pong","elapsed":95+22.5})
+	assert(zone.moving and zone.center==Vector2(60,-20) and zone.radius==650)
+	zone.update(22.5)
+	assert(zone.phase==1 and zone.clock==18 and not zone.moving)
+	assert(zone.center==Vector2(120,-40) and zone.next_center==Vector2(70,-40))
+	zone.sync_online(95+63*6+45)
+	zone.update(100)
+	assert(zone.radius==0 and zone.outside and zone.clock==0 and not zone.wall.visible)
+	zone.sync_online(0.0)
+	print("Online circle preview, resume and closure OK")
 	g.flight.phase="ground"
 	g.gear.visible=true
 	await check_minimap()

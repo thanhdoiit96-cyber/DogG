@@ -305,7 +305,7 @@ test("regular warmup fills 10 teams of 3, keeps team 11 in queue and ends on las
   assert.equal(new Set(m.roster.map(q=>q.spawn)).size,30)
   assert.equal(leaders[10].lastOp().queued,true)
   lobby.tick(16000)
-  assert.equal(m.rule.radius,580)
+  assert.equal(m.rule.radius,850)
   for (const leader of leaders.slice(0,9)) {
     assert.equal(m.over,false)
     for (const q of leader.team.members) q.sendOp("back",{},17000)
@@ -368,22 +368,32 @@ test("account XP and wins granted only for normal matches",()=>{
   }
 })
 
-test("opening has time to land, circle contracts without gaps at every player count",()=>{
-  let prev=0
-  for (let n=2;n<=30;n++) {
-    const rule=schedule(n)
-    assert.ok(rule.radius>prev && rule.radius<=600)
-    assert.equal(rule.wait,600)
-    assert.equal(circle(rule,rule.wait).radius,rule.radius)
-    prev=rule.radius
-    let last=prev
-    for (let t=0;t<=rule.wait;t++) {
-      const {radius}=circle(rule,t)
-      assert.ok(radius<=last && radius>=0)
-      last=radius
+test("full-map opening and continuous nested contractions at every player count",()=>{
+  const centers=new Set()
+  for(let n=2;n<=30;n++) {
+    const rule=schedule(n,n*2193)
+    assert.deepEqual(rule,schedule(n,n*2193))
+    assert.ok(rule.radius>=Math.hypot(600,600))
+    assert.ok(rule.wait>=65 && rule.wait<=95)
+    centers.add(rule.centers[1].join(","))
+    const cycle=rule.move+rule.rest
+    assert.equal(circle(rule,rule.wait-1).radius,850)
+    for(let i=0;i<rule.edges.length-1;i++){
+      const t=rule.wait+i*cycle
+      const a=circle(rule,t),mid=circle(rule,t+rule.move/2),b=circle(rule,t+rule.move)
+      assert.equal(a.phase,i)
+      assert.deepEqual(a.center,rule.centers[i])
+      assert.deepEqual(b.center,a.next)
+      assert.equal(b.radius,a.nextRadius)
+      assert.equal(mid.radius,(a.radius+b.radius)/2)
+      assert.deepEqual(mid.center,a.center.map((v,j)=>(v+b.center[j])/2))
+      assert.ok(Math.max(...b.center.map(Math.abs))+b.radius<=600)
+      assert.ok(Math.hypot(...a.center.map((v,j)=>v-b.center[j]))+b.radius<=a.radius)
+      assert.ok(b.radius<a.radius)
     }
-    assert.equal(last,rule.radius)
+    assert.equal(circle(rule,10000).radius,0)
   }
+  assert.ok(centers.size>20)
 })
 
 test("chat is limited to current room members and does not enter room snapshots",()=>{

@@ -118,7 +118,7 @@ func exit_plane(progress):
 	phase="chute"
 	auto_glide=progress>=1.0
 	# Spread unattended squads across the last section of the route.
-	var scale_factor=g.net.rule.radius/580.0
+	var scale_factor=route_end.x/510.0
 	glide_target=Vector3(route_end.x-(90+120*(g.net.side%2))*scale_factor,0,(floori(g.net.side/2.0)-2)*107.0*scale_factor)
 	g.body.position=route_start.lerp(route_end,progress)+Vector3(-3,-2.4,(g.spawn_id%3-1)*0.77+(g.net.side-4.5)*3.0)
 	g.body.velocity=Vector3(12,-3,0)

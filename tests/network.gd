@@ -85,7 +85,7 @@ func run(game):
 		net.send({"op":"start"})
 	while not g.online or net.peers.is_empty(): await delay(0.1)
 	assert(g.slot==5 and g.gear.guns==["","",""] and g.gear.used()==0)
-	assert(g.gear.ground.size()==710 and net.alive==2 and net.custom and g.zone.radius==340)
+	assert(g.gear.ground.size()==710 and net.alive==2 and net.custom and g.zone.radius==850)
 	var peer=net.peers.values()[0]
 	while not peer.received: await delay(0.1)
 	print("Warmup with ",peer.tag," seed=",g.match_seed)
